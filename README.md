@@ -62,7 +62,7 @@ https://github.com/V3-code/GUM-Animations/releases/latest/download/module.json
 
 | Informação | Estado atual |
 | --- | --- |
-| Versão do GUM | 1.6.33-beta |
+| Versão do GUM | 1.6.34-beta |
 | Foundry VTT mínimo | 13 |
 | Foundry VTT verificado | 14 |
 | Idiomas da interface | Português (Brasil) e inglês |
