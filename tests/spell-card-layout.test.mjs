@@ -22,7 +22,7 @@ test("spell cards use the shared compact ability-card markup", () => {
 
 test("collapsed spell cards form a responsive two-column grid", () => {
   assert.match(styles, /:is\(\.tab\[data-tab="spells"\], \.tab\[data-tab="powers"\]\) \.magic-card-grid\s*\{[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\);/s);
-  assert.match(styles, /:is\(\.tab\[data-tab="spells"\], \.tab\[data-tab="powers"\]\) \.magic-card__main\s*\{[^}]*grid-template-columns:28px minmax\(120px,1fr\) 34px minmax\(58px,78px\) 18px 18px;/s);
+  assert.match(styles, /:is\(\.tab\[data-tab="spells"\], \.tab\[data-tab="powers"\]\) \.magic-card__main\s*\{[^}]*grid-template-columns:28px minmax\(120px,1fr\) 34px minmax\(58px,78px\) 18px auto;/s);
   assert.match(styles, /\.magic-card\.is-expanded\s*\{\s*grid-column:1 \/ -1;/s);
   assert.match(styles, /@media \(max-width:760px\)[\s\S]*\.magic-card-grid\s*\{\s*grid-template-columns:1fr;/s);
 });

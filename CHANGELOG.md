@@ -4,6 +4,19 @@ Todas as mudanças relevantes deste projeto serão documentadas neste arquivo.
 
 O formato segue uma adaptação de [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e usa [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.6.34-beta] - 2026-11-30
+
+### Added
+
+- Ficha resumida opcional para Monstros/NPCs, com sidebar compacta, abas por ícones, ações agrupadas por equipamento, Magias e Poderes, Traços favoritos, Perícias, Equipamentos, Informações e Condições temporárias/permanentes.
+- Defesas ativas centralizadas a partir de um modo de ataque selecionado, RD visual por região recolhível para o tronco e registros de combate e reservas de energia com controles discretos de ajuste.
+- Estrelas de favoritos nos cards da ficha completa e controles de eventos de estado na ficha resumida.
+- Escolha da apresentação ao importar um novo ator GCS e preservação do formato escolhido nos atores, exportações JSON e compêndios.
+
+### Fixed
+
+- Equipamentos em contêineres preservam sua apresentação quando o contêiner está em outra região do inventário; a preparação dos ataques evita visitas repetidas aos itens.
+
 ## [1.6.33-beta] - 2026-11-24
 
 ### Fixed

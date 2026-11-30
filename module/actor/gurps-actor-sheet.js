@@ -1058,7 +1058,7 @@ async getData(options) {
         context.equipmentStored.sort(getSortFunction(sortingPrefs.stored || 'manual'));
 
         const attachChildren = (list) => {
-            const topLevel = list.filter(i => !i.system?.parent_container_id);
+            const itemIds = new Set(list.map(item => item.id));
             const byParent = new Map();
             for (const item of list) {
                 const pid = item.system?.parent_container_id;
@@ -1066,11 +1066,13 @@ async getData(options) {
                 if (!byParent.has(pid)) byParent.set(pid, []);
                 byParent.get(pid).push(item);
             }
-            for (const parent of topLevel) {
-                const children = byParent.get(parent.id) || [];
-                parent.system.container_children = children;
+            for (const item of list) {
+                item.system.container_children = byParent.get(item.id) || [];
             }
-            return topLevel;
+            return list.filter(item => {
+                const parentId = item.system?.parent_container_id;
+                return !parentId || !itemIds.has(parentId);
+            });
         };
 
         context.equipmentInUse = attachChildren(context.equipmentInUse);
@@ -1079,7 +1081,10 @@ async getData(options) {
 
         const flattenForCombat = (items) => {
             const result = [];
+            const visited = new Set();
             const visit = (item) => {
+                if (!item || visited.has(item.id)) return;
+                visited.add(item.id);
                 result.push(item);
                 const children = item.system?.container_children || [];
                 for (const child of children) visit(child);
@@ -3192,6 +3197,26 @@ html.on('click', '.dr-group-toggle', (ev) => {
         controls.prepend(cluster);
     });
 
+    const favoriteItemTypes = new Set(['advantage', 'disadvantage', 'skill', 'spell', 'power', 'equipment']);
+    html.find('.item[data-item-id]').each((_, element) => {
+        const row = $(element);
+        const item = this.actor.items.get(row.data('itemId'));
+        const controls = row.find('.item-controls').first();
+        if (!item || !controls.length || !favoriteItemTypes.has(item.type) || controls.find('.item-toggle-favorite').length) return;
+
+        const favorite = item.system?.favorite_in_combat === true;
+        const label = game.i18n.localize(favorite ? 'GUM.Favorites.Remove' : 'GUM.Favorites.Add');
+        const button = $('<button type="button" class="item-control item-toggle-favorite"></button>')
+            .attr('title', label)
+            .attr('aria-label', label)
+            .attr('aria-pressed', String(favorite))
+            .toggleClass('is-active', favorite)
+            .append($('<i aria-hidden="true"></i>').addClass(`${favorite ? 'fas' : 'far'} fa-star`));
+        const actionMenu = controls.children('.gum-action-menu').first();
+        if (actionMenu.length) actionMenu.before(button);
+        else controls.append(button);
+    });
+
     html.on('click', '.state-effect-automation__trigger', ev => {
         ev.preventDefault();
         ev.stopPropagation();
@@ -3215,6 +3240,21 @@ html.on('click', '.dr-group-toggle', (ev) => {
         const group = item?.system.stateEffectGroups?.[groupId];
         if (!item || !group || !["manual", "equipped_manual"].includes(group.mode || "manual")) return;
         await game.gum.setStateEffectGroupActive(item, groupId, group.active !== true);
+    });
+
+    html.on('click', '.item-toggle-favorite', async ev => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const button = $(ev.currentTarget);
+        const itemId = button.closest('.item[data-item-id]').data('itemId');
+        const item = this.actor.items.get(itemId);
+        if (!item || !favoriteItemTypes.has(item.type)) return;
+        button.prop('disabled', true);
+        try {
+            await item.update({ 'system.favorite_in_combat': item.system?.favorite_in_combat !== true });
+        } finally {
+            button.prop('disabled', false);
+        }
     });
 
 

@@ -1,0 +1,291 @@
+<form class="{{cssClass}} actor-sheet compact-actor-form" autocomplete="off">
+  <div class="compact-sheet-layout">
+    <header class="compact-sheet-header">
+      <img class="compact-header-portrait" src="{{actor.img}}" data-action="edit-portrait" alt="{{actor.name}}" title="{{localize 'GUM.Character.Sidebar.PortraitEdit' name=actor.name}}" role="button" tabindex="0">
+      <div class="compact-identity">
+        <input name="name" class="compact-name" type="text" value="{{actor.name}}" placeholder="{{localize 'GUM.CompactSheet.Label'}}">
+        <input name="system.details.concept" class="compact-concept" type="text" value="{{actor.system.details.concept}}" placeholder="{{localize 'GUM.CompactSheet.ConceptPlaceholder'}}">
+      </div>
+      <nav class="compact-sheet-tabs tabs" data-group="primary" aria-label="{{localize 'GUM.CompactSheet.Label'}}">
+        <a class="item" data-tab="general" title="{{localize 'GUM.CompactSheet.General'}}" aria-label="{{localize 'GUM.CompactSheet.General'}}"><i class="fas fa-list" aria-hidden="true"></i></a>
+        <a class="item" data-tab="skills" title="{{localize 'GUM.CompactSheet.Skills'}}" aria-label="{{localize 'GUM.CompactSheet.Skills'}}"><i class="fas fa-dice-d6" aria-hidden="true"></i></a>
+        <a class="item" data-tab="equipment" title="{{localize 'GUM.CompactSheet.Equipment'}}" aria-label="{{localize 'GUM.CompactSheet.Equipment'}}"><i class="fas fa-backpack" aria-hidden="true"></i></a>
+        <a class="item" data-tab="info" title="{{localize 'GUM.CompactSheet.Info'}}" aria-label="{{localize 'GUM.CompactSheet.Info'}}"><i class="fas fa-book-open" aria-hidden="true"></i></a>
+        <a class="item" data-tab="conditions" title="{{localize 'GUM.CompactSheet.Conditions'}}" aria-label="{{localize 'GUM.CompactSheet.Conditions'}}"><i class="fas fa-heartbeat" aria-hidden="true"></i>{{#if compactConditionCount}}<b>{{compactConditionCount}}</b>{{/if}}</a>
+      </nav>
+    </header>
+
+    <aside class="compact-sidebar">
+      <section class="compact-attribute-table" aria-label="{{localize 'GUM.Character.Sidebar.PrimaryAttributes'}}">
+        {{#each compactAttributeRows as |row|}}
+        <div class="compact-attribute-row">
+          {{#each row as |attribute|}}
+          <a class="compact-attribute rollable {{#if attribute.overridden}}is-overridden{{/if}}" data-type="attribute" data-roll-value="{{attribute.final}}" data-label="{{attribute.label}}" data-attribute-key="{{attribute.key}}" title="{{attribute.tooltip}}">
+            <span>{{attribute.label}}</span><strong>{{attribute.final}}</strong><small>{{attribute.breakdown}}</small>
+          </a>
+          {{/each}}
+        </div>
+        {{/each}}
+      </section>
+
+      <section class="compact-sidebar-section compact-movement-stats" aria-label="{{localize 'GUM.CompactSheet.Secondaries'}}">
+        <div class="compact-secondary-grid compact-secondary-grid--three">
+          <span title="{{localize 'GUM.Character.Sidebar.BasicSpeed'}}"><b>{{localize "GUM.Character.Sidebar.SpeedAbbrev"}}</b>{{actor.system.attributes.basic_speed.final}}</span>
+          <span title="{{localize 'GUM.Character.Sidebar.BasicMove'}}"><b>{{localize "GUM.Character.Sidebar.MoveAbbrev"}}</b>{{actor.system.attributes.basic_move.final}}</span>
+          <span title="{{localize 'GUM.Character.Sidebar.SizeModifier'}}"><b>{{localize "GUM.GMScreen.SizeModifierShort"}}</b>{{actor.system.attributes.mt.final}}</span>
+        </div>
+      </section>
+
+      <section class="compact-sidebar-section compact-damage-stats" aria-label="{{localize 'GUM.Character.Sidebar.BasicDamage'}}">
+        <div class="compact-secondary-grid compact-secondary-grid--three">
+          <a class="rollable-basic-damage" title="{{localize 'GUM.Combat.BasicDamage.Thrust'}}" data-basic-damage-key="thrust_damage" data-roll-formula="{{actor.system.attributes.thrust_damage.final}}" data-label="{{localize 'GUM.Character.Sidebar.ThrustDamageTest'}}"><b>{{localize "GUM.Character.Sidebar.ThrustAbbrev"}}</b>{{actor.system.attributes.thrust_damage.final}}</a>
+          <a class="rollable-basic-damage" title="{{localize 'GUM.Combat.BasicDamage.Swing'}}" data-basic-damage-key="swing_damage" data-roll-formula="{{actor.system.attributes.swing_damage.final}}" data-label="{{localize 'GUM.Character.Sidebar.SwingDamageTest'}}"><b>{{localize "GUM.Character.Sidebar.SwingAbbrev"}}</b>{{actor.system.attributes.swing_damage.final}}</a>
+          <span title="{{localize 'GUM.Character.Sidebar.BasicLift'}}"><b>{{localize "GUM.CompactSheet.BasicLiftAbbrev"}}</b>{{actor.system.attributes.basic_lift.final}}</span>
+        </div>
+      </section>
+
+      <section class="compact-resources">
+        <label><span>PV</span><input type="number" name="system.attributes.hp.value" value="{{actor.system.attributes.hp.value}}"><b>/ {{actor.system.attributes.hp.final}}</b></label>
+        <label><span>PF</span><input type="number" name="system.attributes.fp.value" value="{{actor.system.attributes.fp.value}}"><b>/ {{actor.system.attributes.fp.final}}</b></label>
+      </section>
+
+      <section class="compact-sidebar-section compact-defenses">
+        <div class="compact-active-defenses">
+          <a class="compact-defense-card is-dodge rollable" data-type="defense" data-roll-value="{{actor.system.attributes.dodge.final}}" data-label="{{localize 'GUM.Character.Sidebar.DodgeTest'}}" data-defense-type="dodge" data-defense-bonus-included="true"><small>{{localize "GUM.Character.Sidebar.Dodge"}}</small><strong>{{actor.system.attributes.dodge.final}}</strong></a>
+          {{#if compactDefenseMode.hasParry}}<a class="compact-defense-card rollable" data-type="defense" data-roll-value="{{compactDefenseMode.parry}}" data-label="{{localize 'GUM.Combat.Attacks.ParryTest'}}" data-defense-type="parry" data-defense-bonus-included="true" data-item-id="{{compactDefenseMode.itemId}}" data-attack-id="{{compactDefenseMode.attackId}}" data-attack-type="{{compactDefenseMode.attackType}}" title="{{compactDefenseMode.label}}"><small>{{localize "GUM.Equipment.Attacks.Parry"}}</small><strong>{{compactDefenseMode.parry}}</strong></a>{{else}}<span class="compact-defense-card is-unavailable"><small>{{localize "GUM.Equipment.Attacks.Parry"}}</small><strong>—</strong></span>{{/if}}
+          {{#if compactDefenseMode.hasBlock}}<a class="compact-defense-card rollable" data-type="defense" data-roll-value="{{compactDefenseMode.block}}" data-label="{{localize 'GUM.Combat.Attacks.BlockTest'}}" data-defense-type="block" data-defense-bonus-included="true" data-item-id="{{compactDefenseMode.itemId}}" data-attack-id="{{compactDefenseMode.attackId}}" data-attack-type="{{compactDefenseMode.attackType}}" title="{{compactDefenseMode.label}}"><small>{{localize "GUM.Equipment.Attacks.Block"}}</small><strong>{{compactDefenseMode.block}}</strong></a>{{else}}<span class="compact-defense-card is-unavailable"><small>{{localize "GUM.Equipment.Attacks.Block"}}</small><strong>—</strong></span>{{/if}}
+        </div>
+        {{#if compactDefenseMode}}<p class="compact-defense-source" title="{{compactDefenseMode.label}}">{{compactDefenseMode.label}}</p>{{/if}}
+        <details class="compact-rd-details" data-group-id="compact-rd-map" {{collapsibleState "compact-rd-map" collapsedData}}>
+          <summary title="{{compactBodyMap.coreNode.tooltip}}"><span>{{localize "GUM.CompactSheet.TorsoDR"}}</span><strong>{{compactBodyMap.coreNode.value}}</strong><i class="fas fa-chevron-right" aria-hidden="true"></i></summary>
+          <div class="compact-rd-heading">
+            <strong title="{{localize 'GUM.CompactSheet.DamageResistanceHint'}}">{{localize "GUM.CompactSheet.DamageResistance"}}</strong>
+            <a class="view-hit-locations" title="{{localize 'GUM.CompactSheet.EditDR'}}"><i class="fas fa-pen"></i></a>
+          </div>
+          <div class="compact-rd-map compact-rd-map--{{compactBodyMap.profileId}} {{#if compactBodyMap.dense}}is-dense{{/if}}" title="{{localize 'GUM.CompactSheet.DamageResistanceHint'}}">
+            <div class="compact-rd-silhouette" aria-hidden="true"></div>
+            {{#each compactBodyMap.nodes as |node|}}
+            <span class="compact-rd-node {{#if node.core}}is-core{{/if}} {{#if node.variable}}is-variable{{/if}} {{#if node.specialized}}is-specialized{{/if}}" style="{{node.style}}" title="{{node.tooltip}}" aria-label="{{node.tooltip}}">{{node.value}}{{#if node.specialized}}<sup>•</sup>{{/if}}</span>
+            {{/each}}
+          </div>
+          {{#if compactBodyMap.hasSpecialized}}<p class="compact-rd-legend">{{localize "GUM.CompactSheet.SpecializedDR"}}</p>{{/if}}
+          {{#if compactBodyMap.hasVariable}}<p class="compact-rd-legend">{{localize "GUM.CompactSheet.VariableDR"}}</p>{{/if}}
+        </details>
+      </section>
+    </aside>
+
+    <main class="compact-sheet-body">
+      <section class="tab compact-general-tab" data-group="primary" data-tab="general">
+        {{#if hasCompactResources}}
+        <section class="compact-resource-strip" aria-label="{{localize 'GUM.CompactSheet.Resources'}}">
+          <div class="compact-resource-grid">
+            {{#each compactCombatMeters as |entry|}}
+            <article class="compact-resource-card compact-combat-meter meter-card" data-meter-id="{{entry.id}}" {{#if entry.meter.equipmentId}}data-equipment-id="{{entry.meter.equipmentId}}"{{/if}} {{#if (eq entry.meter.recordType "integrity")}}data-integrity-record="true"{{/if}} title="{{localize 'GUM.Combat.Meters.CardLabel' name=entry.meter.name current=entry.meter.current max=entry.meter.max}}">
+              <div class="compact-resource-identity"><i class="fas fa-clipboard-list" aria-hidden="true"></i><strong>{{entry.meter.name}}</strong><small>{{localize "GUM.Combat.Meters.ReferenceAbbrev"}} {{entry.meter.max}}{{#if entry.meter.dr}} · {{localize "GUM.Combat.Meters.ResistanceAbbrev"}} {{entry.meter.dr}}{{else}}{{#if entry.meter.source}} · {{entry.meter.source}}{{/if}}{{/if}}</small></div>
+              <div class="compact-resource-controls">
+                <button type="button" class="adjust-combat-meter" data-adjustment="-1" title="{{localize 'GUM.Combat.Meters.DecreaseNamed' name=entry.meter.name}}"><i class="fas fa-minus" aria-hidden="true"></i></button>
+                <span class="compact-resource-value"><strong>{{entry.meter.current}}</strong><small>/{{entry.meter.max}}</small></span>
+                <button type="button" class="adjust-combat-meter" data-adjustment="1" title="{{localize 'GUM.Combat.Meters.IncreaseNamed' name=entry.meter.name}}"><i class="fas fa-plus" aria-hidden="true"></i></button>
+              </div>
+            </article>
+            {{/each}}
+            {{#each compactEnergyReserves as |reserve|}}
+            <article class="compact-resource-card compact-energy-reserve compact-energy-reserve--{{reserve.reserveType}}" data-reserve-id="{{reserve.id}}" data-reserve-type="{{reserve.reserveType}}" {{#if reserve.equipmentId}}data-equipment-id="{{reserve.equipmentId}}"{{/if}} title="{{localize 'GUM.Resources.ReserveTitle' name=reserve.name current=reserve.current max=reserve.max}}">
+              <div class="compact-resource-identity"><i class="fas {{#if (eq reserve.reserveType 'power')}}fa-bolt{{else}}fa-magic{{/if}}" aria-hidden="true"></i><strong>{{reserve.name}}</strong><small>{{#if (eq reserve.reserveType 'power')}}{{localize "GUM.Powers.Reserve"}}{{else}}{{localize "GUM.Spells.Reserve"}}{{/if}}{{#if reserve.source}} · {{reserve.source}}{{/if}}</small></div>
+              <div class="compact-resource-controls">
+                <button type="button" class="adjust-energy-reserve" data-adjustment="-1" title="{{localize 'GUM.Resources.Decrease' name=reserve.name}}"><i class="fas fa-minus" aria-hidden="true"></i></button>
+                <span class="compact-resource-value"><strong>{{reserve.current}}</strong><small>/{{reserve.max}}</small></span>
+                <button type="button" class="adjust-energy-reserve" data-adjustment="1" title="{{localize 'GUM.Resources.Increase' name=reserve.name}}"><i class="fas fa-plus" aria-hidden="true"></i></button>
+              </div>
+            </article>
+            {{/each}}
+          </div>
+        </section>
+        {{/if}}
+
+        {{#if (or compactAttackGroups.length compactAbilities.length)}}
+        <section class="compact-content-section">
+          <h2><i class="fas fa-bolt"></i>{{localize "GUM.CompactSheet.Actions"}}</h2>
+          <div class="compact-action-list">
+            {{#if compactAttackGroups.length}}<div class="compact-action-subheading">{{localize "GUM.CompactSheet.Attacks"}}</div>{{/if}}
+            {{#each compactAttackGroups as |group|}}
+            <details class="compact-attack-group gum-details {{#unless group.hasAdditionalAttacks}}is-single-mode{{/unless}}" data-group-id="{{group.stateId}}" {{collapsibleState group.stateId @root.collapsedData}}>
+              <summary class="compact-attack-summary item" data-item-id="{{group.id}}">
+                <div class="compact-attack-identity">
+                  <div><button type="button" class="compact-attack-equipment item-quick-view">{{group.name}}</button><span class="compact-attack-mode-name">— {{group.primaryAttack.name}}</span>{{#if group.hasAdditionalAttacks}}<i class="fas fa-layer-group compact-attack-more" title="{{localize 'GUM.CompactSheet.ModesCount' count=group.attackCount}}" aria-label="{{localize 'GUM.CompactSheet.ModesCount' count=group.attackCount}}"></i>{{/if}}</div>
+                  <small>
+                    {{group.primaryAttack.skill_name}}
+                    {{#if (eq group.primaryAttack.attack_type "melee")}}{{#if group.primaryAttack.reach}} · {{localize "GUM.Equipment.Attacks.ReachAbbrev"}} {{group.primaryAttack.reach}}{{/if}}{{#if group.primaryAttack.min_strength}} · {{localize "GUM.Equipment.Attacks.MinStrengthAbbrev"}} {{group.primaryAttack.min_strength}}{{/if}}{{/if}}
+                    {{#if (eq group.primaryAttack.attack_type "ranged")}}{{#if group.primaryAttack.range}} · {{localize "GUM.Equipment.Attacks.ReachAbbrev"}} {{group.primaryAttack.range}}{{/if}}{{#if group.primaryAttack.accuracy}} · {{localize "GUM.Equipment.Attacks.AccuracyAbbrev"}} {{group.primaryAttack.accuracy}}{{/if}}{{/if}}
+                  </small>
+                </div>
+                <div class="compact-attack-metrics">
+                  <a class="compact-action-stat is-nh rollable" data-type="attack" data-attack-type="{{group.primaryAttack.attack_type}}" data-roll-value="{{group.primaryAttack.final_nh}}" data-label="{{group.name}} ({{group.primaryAttack.name}})" data-item-id="{{group.primaryAttack.itemId}}" data-attack-id="{{group.primaryAttack.id}}"><small>NH</small><strong>{{group.primaryAttack.final_nh}}</strong></a>
+                  <a class="compact-action-stat is-damage rollable-damage" data-item-id="{{group.primaryAttack.itemId}}" data-attack-id="{{group.primaryAttack.id}}" data-dmg-formula="{{group.primaryAttack.damage_formula}}" data-dmg-type="{{group.primaryAttack.damage_type}}" data-armor-divisor="{{group.primaryAttack.armor_divisor}}"><small>{{localize "GUM.Equipment.Attacks.Damage"}}</small><strong>{{group.primaryAttack.damage_display_formula}} {{group.primaryAttack.damage_type}}</strong></a>
+                  {{#if group.primaryAttack.final_parry}}<a class="compact-action-stat is-defense rollable" data-type="defense" data-roll-value="{{group.primaryAttack.final_parry}}" data-label="{{localize 'GUM.Combat.Attacks.ParryTest'}}" data-defense-type="parry" data-defense-bonus-included="true" data-item-id="{{group.primaryAttack.itemId}}" data-attack-id="{{group.primaryAttack.id}}" data-attack-type="{{group.primaryAttack.attack_type}}" title="{{localize 'GUM.Combat.Attacks.RollParry'}}"><small>{{localize "GUM.Equipment.Attacks.ParryAbbrev"}}</small><strong>{{group.primaryAttack.final_parry}}</strong></a>{{/if}}
+                  {{#if group.primaryAttack.final_block}}<a class="compact-action-stat is-defense rollable" data-type="defense" data-roll-value="{{group.primaryAttack.final_block}}" data-label="{{localize 'GUM.Combat.Attacks.BlockTest'}}" data-defense-type="block" data-defense-bonus-included="true" data-item-id="{{group.primaryAttack.itemId}}" data-attack-id="{{group.primaryAttack.id}}" data-attack-type="{{group.primaryAttack.attack_type}}" title="{{localize 'GUM.Combat.Attacks.RollBlock'}}"><small>{{localize "GUM.Equipment.Attacks.BlockAbbrev"}}</small><strong>{{group.primaryAttack.final_block}}</strong></a>{{/if}}
+                </div>
+                {{#if group.primaryAttack.hasActiveDefense}}<button type="button" role="checkbox" aria-checked="{{#if group.primaryAttack.selectedForDefense}}true{{else}}false{{/if}}" class="compact-defense-source-select {{#if group.primaryAttack.selectedForDefense}}is-selected{{/if}}" data-item-id="{{group.primaryAttack.itemId}}" data-attack-id="{{group.primaryAttack.id}}" title="{{localize 'GUM.CompactSheet.SelectDefenseMode'}}"><span aria-hidden="true"></span></button>{{/if}}
+                {{#if group.stateControls.length}}<span class="compact-state-controls">{{#each group.stateControls as |state|}}<button type="button" class="compact-state-toggle item-toggle-state-effect-group {{#if state.active}}is-active{{/if}}" data-group-id="{{state.id}}" role="switch" aria-checked="{{#if state.active}}true{{else}}false{{/if}}" title="{{state.name}}"><span aria-hidden="true"></span></button>{{/each}}</span>{{/if}}
+              </summary>
+              {{#if group.hasAdditionalAttacks}}
+              <div class="compact-attack-modes">
+                {{#each group.additionalAttacks as |attack|}}
+                <article class="compact-attack-mode item" data-item-id="{{attack.itemId}}">
+                  <div class="compact-attack-mode-marker"><i class="fas {{#if (eq attack.attack_type 'ranged')}}fa-bullseye{{else}}fa-swords{{/if}}" aria-hidden="true"></i></div>
+                  <div class="compact-attack-identity">
+                    <div class="compact-attack-mode-title"><strong>{{attack.name}}</strong></div>
+                    <small>
+                      {{attack.skill_name}}
+                      {{#if (eq attack.attack_type "melee")}}{{#if attack.reach}} · {{localize "GUM.Equipment.Attacks.ReachAbbrev"}} {{attack.reach}}{{/if}}{{#if attack.min_strength}} · {{localize "GUM.Equipment.Attacks.MinStrengthAbbrev"}} {{attack.min_strength}}{{/if}}{{#if attack.unbalanced}} · U{{/if}}{{#if attack.fencing}} · F{{/if}}{{/if}}
+                      {{#if (eq attack.attack_type "ranged")}}{{#if attack.range}} · {{localize "GUM.Equipment.Attacks.ReachAbbrev"}} {{attack.range}}{{/if}}{{#if attack.accuracy}} · {{localize "GUM.Equipment.Attacks.AccuracyAbbrev"}} {{attack.accuracy}}{{/if}}{{#if attack.rof}} · {{localize "GUM.Equipment.Attacks.RofAbbrev"}} {{attack.rof}}{{/if}}{{#if attack.rcl}} · {{localize "GUM.Equipment.Attacks.RecoilAbbrev"}} {{attack.rcl}}{{/if}}{{/if}}
+                    </small>
+                  </div>
+                  <div class="compact-attack-metrics">
+                    <a class="compact-action-stat is-nh rollable" data-type="attack" data-attack-type="{{attack.attack_type}}" data-roll-value="{{attack.final_nh}}" data-label="{{group.name}} ({{attack.name}})" data-item-id="{{attack.itemId}}" data-attack-id="{{attack.id}}"><small>NH</small><strong>{{attack.final_nh}}</strong></a>
+                    <a class="compact-action-stat is-damage rollable-damage" data-item-id="{{attack.itemId}}" data-attack-id="{{attack.id}}" data-dmg-formula="{{attack.damage_formula}}" data-dmg-type="{{attack.damage_type}}" data-armor-divisor="{{attack.armor_divisor}}"><small>{{localize "GUM.Equipment.Attacks.Damage"}}</small><strong>{{attack.damage_display_formula}} {{attack.damage_type}}</strong></a>
+                    {{#if attack.final_parry}}<a class="compact-action-stat is-defense rollable" data-type="defense" data-roll-value="{{attack.final_parry}}" data-label="{{localize 'GUM.Combat.Attacks.ParryTest'}}" data-defense-type="parry" data-defense-bonus-included="true" data-item-id="{{attack.itemId}}" data-attack-id="{{attack.id}}" data-attack-type="{{attack.attack_type}}" title="{{localize 'GUM.Combat.Attacks.RollParry'}}"><small>{{localize "GUM.Equipment.Attacks.ParryAbbrev"}}</small><strong>{{attack.final_parry}}</strong></a>{{/if}}
+                    {{#if attack.final_block}}<a class="compact-action-stat is-defense rollable" data-type="defense" data-roll-value="{{attack.final_block}}" data-label="{{localize 'GUM.Combat.Attacks.BlockTest'}}" data-defense-type="block" data-defense-bonus-included="true" data-item-id="{{attack.itemId}}" data-attack-id="{{attack.id}}" data-attack-type="{{attack.attack_type}}" title="{{localize 'GUM.Combat.Attacks.RollBlock'}}"><small>{{localize "GUM.Equipment.Attacks.BlockAbbrev"}}</small><strong>{{attack.final_block}}</strong></a>{{/if}}
+                  </div>
+                  {{#if attack.hasActiveDefense}}<button type="button" role="checkbox" aria-checked="{{#if attack.selectedForDefense}}true{{else}}false{{/if}}" class="compact-defense-source-select {{#if attack.selectedForDefense}}is-selected{{/if}}" data-item-id="{{attack.itemId}}" data-attack-id="{{attack.id}}" title="{{localize 'GUM.CompactSheet.SelectDefenseMode'}}"><span aria-hidden="true"></span></button>{{/if}}
+                </article>
+                {{/each}}
+              </div>
+              {{/if}}
+            </details>
+            {{/each}}
+            {{#if compactAbilities.length}}<div class="compact-action-subheading compact-action-subheading--abilities">{{localize "GUM.CompactSheet.SpellsAndPowers"}}</div>{{/if}}
+            {{#if compactSpells.length}}
+            {{#each compactSpells as |ability|}}
+            <article class="compact-ability-card item is-spell" data-item-id="{{ability.id}}">
+              <div class="compact-ability-identity"><button type="button" class="item-quick-view">{{ability.name}}</button>{{#if ability.meta}}<small>{{ability.meta}}</small>{{/if}}<div class="compact-ability-description compact-rich-text">{{{ability.description}}}</div></div>
+              <div class="compact-attack-metrics"><a class="compact-action-stat is-nh rollable" data-type="{{ability.type}}" data-roll-value="{{ability.finalNh}}" data-label="{{ability.name}}" data-item-id="{{ability.id}}"><small>NH</small><strong>{{ability.finalNh}}</strong></a>{{#if ability.damageFormula}}<a class="compact-action-stat is-damage rollable-damage" data-item-id="{{ability.id}}"><small>{{localize "GUM.Equipment.Attacks.Damage"}}</small><strong>{{ability.damageFormula}} {{ability.damageType}}</strong></a>{{/if}}{{#if ability.stateControls.length}}<span class="compact-state-controls">{{#each ability.stateControls as |state|}}<button type="button" class="compact-state-toggle item-toggle-state-effect-group {{#if state.active}}is-active{{/if}}" data-group-id="{{state.id}}" role="switch" aria-checked="{{#if state.active}}true{{else}}false{{/if}}" title="{{state.name}}"><span aria-hidden="true"></span></button>{{/each}}</span>{{/if}}</div>
+            </article>
+            {{/each}}
+            {{/if}}
+            {{#if compactPowers.length}}
+            {{#each compactPowers as |ability|}}
+            <article class="compact-ability-card item is-power" data-item-id="{{ability.id}}">
+              <div class="compact-ability-identity"><button type="button" class="item-quick-view">{{ability.name}}</button>{{#if ability.meta}}<small>{{ability.meta}}</small>{{/if}}<div class="compact-ability-description compact-rich-text">{{{ability.description}}}</div></div>
+              <div class="compact-attack-metrics"><a class="compact-action-stat is-nh rollable" data-type="{{ability.type}}" data-roll-value="{{ability.finalNh}}" data-label="{{ability.name}}" data-item-id="{{ability.id}}"><small>NH</small><strong>{{ability.finalNh}}</strong></a>{{#if ability.damageFormula}}<a class="compact-action-stat is-damage rollable-damage" data-item-id="{{ability.id}}"><small>{{localize "GUM.Equipment.Attacks.Damage"}}</small><strong>{{ability.damageFormula}} {{ability.damageType}}</strong></a>{{/if}}{{#if ability.stateControls.length}}<span class="compact-state-controls">{{#each ability.stateControls as |state|}}<button type="button" class="compact-state-toggle item-toggle-state-effect-group {{#if state.active}}is-active{{/if}}" data-group-id="{{state.id}}" role="switch" aria-checked="{{#if state.active}}true{{else}}false{{/if}}" title="{{state.name}}"><span aria-hidden="true"></span></button>{{/each}}</span>{{/if}}</div>
+            </article>
+            {{/each}}
+            {{/if}}
+          </div>
+        </section>
+        {{/if}}
+
+        {{#if compactTraits.length}}
+        <section class="compact-content-section">
+          <h2><i class="fas fa-fingerprint"></i>{{localize "GUM.CompactSheet.Traits"}}</h2>
+          <div class="compact-trait-list">
+            {{#each compactTraits as |trait|}}
+            <article class="compact-trait item compact-trait--{{trait.type}}" data-item-id="{{trait.id}}">
+              <button type="button" class="compact-entry-name item-quick-view">{{trait.name}}</button>
+              {{#if trait.selfControlRoll}}<a class="compact-cr rollable" data-type="attribute" data-roll-value="{{trait.selfControlRoll}}" data-label="{{trait.name}}" data-item-id="{{trait.id}}">CR {{trait.selfControlRoll}}</a>{{/if}}
+              <div class="compact-entry-description compact-rich-text">{{{trait.description}}}</div>
+              {{#if trait.stateControls.length}}<span class="compact-state-controls">{{#each trait.stateControls as |state|}}<button type="button" class="compact-state-toggle item-toggle-state-effect-group {{#if state.active}}is-active{{/if}}" data-group-id="{{state.id}}" role="switch" aria-checked="{{#if state.active}}true{{else}}false{{/if}}" title="{{state.name}}"><span aria-hidden="true"></span></button>{{/each}}</span>{{/if}}
+            </article>
+            {{/each}}
+          </div>
+        </section>
+        {{/if}}
+
+        {{#if compactEquipment.favorites.length}}
+        <section class="compact-content-section compact-equipment-favorites">
+          <h2><i class="fas fa-star"></i>{{localize "GUM.CompactSheet.QuickAccess"}}</h2>
+          <div class="compact-equipment-quick-grid">
+            {{#each compactEquipment.favorites as |equipment|}}
+            <article class="compact-quick-item item" data-item-id="{{equipment.id}}">
+              <div class="compact-inventory-identity"><button type="button" class="item-quick-view">{{equipment.name}}</button><small>{{#if (eq equipment.location 'equipped')}}{{localize "GUM.Inventory.InUse"}}{{/if}}{{#if (eq equipment.location 'carried')}}{{localize "GUM.Inventory.Carried"}}{{/if}}{{#if (eq equipment.location 'stored')}}{{localize "GUM.Inventory.Stored"}}{{/if}}</small></div>
+              {{#if equipment.usesCharges}}<span class="compact-inventory-quantity">{{equipment.usesRemaining}}/{{equipment.usesMax}}</span>{{else}}<span class="compact-inventory-quantity">×{{equipment.quantity}}</span>{{/if}}
+              <div class="compact-quick-controls">{{#if equipment.canConsume}}<button type="button" class="item-consume-use compact-consume-button" title="{{localize 'GUM.Inventory.QuickUse'}}"><i class="fas fa-flask"></i><span>{{localize "GUM.Inventory.QuickUse"}}</span></button>{{/if}}{{#if equipment.stateControls.length}}<span class="compact-state-controls">{{#each equipment.stateControls as |state|}}<button type="button" class="compact-state-toggle item-toggle-state-effect-group {{#if state.active}}is-active{{/if}}" data-group-id="{{state.id}}" role="switch" aria-checked="{{#if state.active}}true{{else}}false{{/if}}" title="{{state.name}}"><span aria-hidden="true"></span></button>{{/each}}</span>{{/if}}</div>
+            </article>
+            {{/each}}
+          </div>
+        </section>
+        {{/if}}
+
+      </section>
+
+      <section class="tab compact-skills-tab" data-group="primary" data-tab="skills">
+        <section class="compact-content-section">
+          <h2><i class="fas fa-star"></i>{{localize "GUM.CompactSheet.Skills"}}</h2>
+          {{#if compactSkills.length}}
+          <div class="compact-skill-list">
+            {{#each compactSkills as |skill|}}
+            <div class="compact-skill item" data-item-id="{{skill.id}}">
+              <button type="button" class="item-quick-view">{{skill.name}}</button>
+              <a class="rollable" data-type="skill" data-roll-value="{{skill.finalNh}}" data-label="{{skill.name}}" data-item-id="{{skill.id}}" data-attribute-key="{{skill.baseAttribute}}">{{skill.finalNh}}</a>
+              <button type="button" class="compact-skill-favorite {{#if skill.favorite}}is-active{{/if}}" title="{{localize 'GUM.CompactSheet.ToggleFavorite'}}" aria-pressed="{{#if skill.favorite}}true{{else}}false{{/if}}"><i class="{{#if skill.favorite}}fas{{else}}far{{/if}} fa-star" aria-hidden="true"></i></button>
+              {{#if skill.stateControls.length}}<span class="compact-state-controls">{{#each skill.stateControls as |state|}}<button type="button" class="compact-state-toggle item-toggle-state-effect-group {{#if state.active}}is-active{{/if}}" data-group-id="{{state.id}}" role="switch" aria-checked="{{#if state.active}}true{{else}}false{{/if}}" title="{{state.name}}"><span aria-hidden="true"></span></button>{{/each}}</span>{{/if}}
+            </div>
+            {{/each}}
+          </div>
+          {{else}}
+          <p class="placeholder-text">{{localize "GUM.CompactSheet.NoSkills"}}</p>
+          {{/if}}
+        </section>
+      </section>
+
+      <section class="tab compact-equipment-tab" data-group="primary" data-tab="equipment">
+        <section class="compact-equipment-panel compact-all-equipment">
+          <div class="compact-equipment-panel-heading"><h2><i class="fas fa-backpack"></i>{{localize "GUM.CompactSheet.AllEquipment"}} <b>{{compactEquipment.all.length}}</b></h2><label class="compact-equipment-search-wrap"><i class="fas fa-search"></i><input type="search" class="compact-equipment-search" placeholder="{{localize 'GUM.Inventory.SearchPlaceholder'}}"></label></div>
+          <div class="compact-equipment-filters" role="group" aria-label="{{localize 'GUM.CompactSheet.EquipmentFilters'}}">
+            <button type="button" class="compact-equipment-filter is-active" data-filter="all">{{localize "GUM.Inventory.All"}}</button>
+            <button type="button" class="compact-equipment-filter" data-filter="equipped">{{localize "GUM.Inventory.InUse"}}</button>
+            <button type="button" class="compact-equipment-filter" data-filter="carried">{{localize "GUM.Inventory.Carried"}}</button>
+            <button type="button" class="compact-equipment-filter" data-filter="stored">{{localize "GUM.Inventory.Stored"}}</button>
+          </div>
+          <div class="compact-equipment-list">
+            {{#each compactEquipment.all as |equipment|}}
+            <article class="compact-inventory-row item" data-item-id="{{equipment.id}}" data-location="{{equipment.location}}" data-search="{{equipment.name}}" style="{{equipment.indentStyle}}">
+              <div class="compact-inventory-identity"><button type="button" class="item-quick-view">{{equipment.name}}</button><small class="location-{{equipment.location}}">{{#if (eq equipment.location 'equipped')}}{{localize "GUM.Inventory.InUse"}}{{/if}}{{#if (eq equipment.location 'carried')}}{{localize "GUM.Inventory.Carried"}}{{/if}}{{#if (eq equipment.location 'stored')}}{{localize "GUM.Inventory.Stored"}}{{/if}}</small></div>
+              {{#if equipment.usesCharges}}<span class="compact-inventory-quantity" title="{{localize 'GUM.Equipment.Label.Remaining'}}">{{equipment.usesRemaining}}/{{equipment.usesMax}}</span>{{else}}<span class="compact-inventory-quantity">×{{equipment.quantity}}</span>{{/if}}
+              <div class="compact-inventory-controls">
+                <button type="button" class="compact-equipment-favorite {{#if equipment.favorite}}is-active{{/if}}" title="{{localize 'GUM.CompactSheet.ToggleFavorite'}}"><i class="{{#if equipment.favorite}}fas{{else}}far{{/if}} fa-star"></i></button>
+                {{#if equipment.canConsume}}<button type="button" class="item-consume-use" title="{{localize 'GUM.Inventory.QuickUse'}}"><i class="fas fa-flask"></i></button>{{/if}}
+                <a class="item-toggle-equip {{#if (eq equipment.location 'equipped')}}active{{/if}}" title="{{#if (eq equipment.location 'equipped')}}{{localize 'GUM.Inventory.MoveToCarried'}}{{else}}{{localize 'GUM.Inventory.Equip'}}{{/if}}"><i class="fas fa-shirt"></i></a>
+                <a class="item-toggle-stored {{#if (eq equipment.location 'stored')}}active{{/if}}" title="{{#if (eq equipment.location 'stored')}}{{localize 'GUM.Inventory.MoveToCarried'}}{{else}}{{localize 'GUM.Inventory.Store'}}{{/if}}"><i class="fas fa-box"></i></a>
+                <a class="item-edit" title="{{localize 'GUM.Inventory.Edit'}}"><i class="fas fa-pen"></i></a>
+                {{#if equipment.stateControls.length}}<span class="compact-state-controls">{{#each equipment.stateControls as |state|}}<button type="button" class="compact-state-toggle item-toggle-state-effect-group {{#if state.active}}is-active{{/if}}" data-group-id="{{state.id}}" role="switch" aria-checked="{{#if state.active}}true{{else}}false{{/if}}" title="{{state.name}}"><span aria-hidden="true"></span></button>{{/each}}</span>{{/if}}
+              </div>
+            </article>
+            {{/each}}
+            {{#unless compactEquipment.all}}<p class="placeholder-text">{{localize "GUM.CompactSheet.NoEquipment"}}</p>{{/unless}}
+          </div>
+        </section>
+      </section>
+
+      <section class="tab compact-info-tab biography-story" data-group="primary" data-tab="info">
+        <div class="compact-info-header"><h2>{{localize "GUM.CompactSheet.Notes"}}</h2>{{#if editable}}<a class="toggle-editor biography-story-toggle" data-target="system.details.backstory" title="{{localize 'GUM.CompactSheet.OpenFullEditor'}}"><i class="fas fa-pen"></i></a>{{/if}}</div>
+        <div class="description-section compact-info-editor">
+          <div class="description-view compact-rich-text">{{{enrichedBackstory}}}</div>
+          <div class="description-editor" style="display:none">
+            {{editor actor.system.details.backstory target="system.details.backstory" engine="prosemirror" button=false owner=owner editable=editable}}
+            <div class="description-editor-actions"><button type="button" class="save-description" data-field="system.details.backstory"><i class="fas fa-save"></i>{{localize "GUM.CompactSheet.Save"}}</button><button type="button" class="cancel-description"><i class="fas fa-times"></i>{{localize "GUM.CompactSheet.Cancel"}}</button></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="tab compact-conditions-tab conditions-tab" data-group="primary" data-tab="conditions">
+        {{#if temporaryEffects.length}}
+        <section class="compact-content-section"><h2><i class="fas fa-hourglass-half"></i>{{localize "GUM.Conditions.TemporaryEffects"}} <b>{{temporaryEffects.length}}</b></h2>
+          <div class="compact-condition-list">
+          {{#each temporaryEffects as |effect|}}<article class="compact-condition is-temporary {{#if effect.disabled}}is-disabled{{/if}}" data-effect-id="{{effect.id}}" data-effect-item-uuid="{{effect.effectItemUuid}}" data-origin-uuid="{{effect.fonteUuid}}"><span class="compact-condition-marker" aria-hidden="true"></span><button type="button" class="effect-quick-view">{{effect.name}}</button><small>{{effect.durationString}}</small><label class="switch"><input type="checkbox" class="effect-toggle" data-effect-id="{{effect.id}}" {{checked effect.disabled}}><span class="slider round"></span></label><a data-action="delete-effect" data-effect-id="{{effect.id}}" title="{{localize 'GUM.Conditions.Remove'}}"><i class="fas fa-trash"></i></a></article>{{/each}}
+          </div>
+        </section>
+        {{/if}}
+        {{#if permanentEffects.length}}
+        <section class="compact-content-section"><h2><i class="fas fa-infinity"></i>{{localize "GUM.Conditions.PermanentEffects"}} <b>{{permanentEffects.length}}</b></h2>
+          <div class="compact-condition-list">
+          {{#each permanentEffects as |effect|}}<article class="compact-condition is-permanent {{#if effect.disabled}}is-disabled{{/if}}" data-effect-id="{{effect.id}}" data-effect-item-uuid="{{effect.effectItemUuid}}" data-origin-uuid="{{effect.fonteUuid}}"><span class="compact-condition-marker" aria-hidden="true"></span><button type="button" class="effect-quick-view">{{effect.name}}</button><label class="switch"><input type="checkbox" class="effect-toggle" data-effect-id="{{effect.id}}" {{checked effect.disabled}}><span class="slider round"></span></label><a data-action="delete-effect" data-effect-id="{{effect.id}}" title="{{localize 'GUM.Conditions.Remove'}}"><i class="fas fa-trash"></i></a></article>{{/each}}
+          </div>
+        </section>
+        {{/if}}
+        {{#unless temporaryEffects}}{{#unless permanentEffects}}<p class="compact-conditions-empty">{{localize "GUM.Conditions.NoActiveEffects"}}</p>{{/unless}}{{/unless}}
+      </section>
+    </main>
+  </div>
+  <div class="custom-context-menu"></div>
+</form>

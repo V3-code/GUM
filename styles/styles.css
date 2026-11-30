@@ -4488,7 +4488,7 @@ background-color: var(--gum-accent-gold);
 .gum.sheet.actor :is(.tab[data-tab="spells"], .tab[data-tab="powers"]) .magic-card.action-menu-open-row { z-index:120; }
 .gum.sheet.actor :is(.tab[data-tab="spells"], .tab[data-tab="powers"]) .magic-card__main {
     display:grid;
-    grid-template-columns:28px minmax(120px,1fr) 34px minmax(58px,78px) 18px 18px;
+    grid-template-columns:28px minmax(120px,1fr) 34px minmax(58px,78px) 18px auto;
     align-items:center;
     gap:5px;
     min-width:0;
@@ -4626,7 +4626,7 @@ background-color: var(--gum-accent-gold);
 }
 .gum.sheet.actor :is(.tab[data-tab="spells"], .tab[data-tab="powers"]) .magic-card__expand:hover,
 .gum.sheet.actor :is(.tab[data-tab="spells"], .tab[data-tab="powers"]) .magic-card__expand:focus { background:transparent; color:#f0d79f; box-shadow:none; }
-.gum.sheet.actor :is(.tab[data-tab="spells"], .tab[data-tab="powers"]) .magic-card__controls { width:18px; min-width:18px; margin:0; }
+.gum.sheet.actor :is(.tab[data-tab="spells"], .tab[data-tab="powers"]) .magic-card__controls { width:auto; min-width:18px; margin:0; gap:3px; }
 .gum.sheet.actor :is(.tab[data-tab="spells"], .tab[data-tab="powers"]) .magic-card__controls .gum-action-menu__toggle { width:18px; height:18px; min-width:18px; color:rgba(235,226,231,.48); font-size:10px; }
 .gum.sheet.actor :is(.tab[data-tab="spells"], .tab[data-tab="powers"]) .magic-card__controls .gum-action-menu__toggle:hover { color:#f0d79f; text-decoration:none; }
 .gum.sheet.actor :is(.tab[data-tab="spells"], .tab[data-tab="powers"]) .magic-card__details {
@@ -6166,6 +6166,34 @@ background-color: var(--gum-accent-gold);
 .gum.sheet.actor .item-controls.menu-open {
     opacity: 1;
 }
+
+.gum.sheet.actor .item-controls .item-toggle-favorite {
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 18px;
+    width: 18px;
+    min-width: 18px;
+    height: 18px;
+    min-height: 18px;
+    margin: 0 0 0 auto;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    color: rgba(235,226,231,.48);
+    background: transparent;
+    box-shadow: none;
+    font-size: 10px;
+    line-height: 1;
+}
+.gum.sheet.actor .item-controls .item-toggle-favorite + .gum-action-menu { margin-left: 0 !important; }
+.gum.sheet.actor .item-controls .item-toggle-favorite:hover,
+.gum.sheet.actor .item-controls .item-toggle-favorite:focus-visible {
+    color: #f0d79f;
+    background: rgba(240,215,159,.08);
+    box-shadow: none;
+}
+.gum.sheet.actor .item-controls .item-toggle-favorite.is-active { color: #e1b875; }
+.gum.sheet.actor .item-controls .item-toggle-favorite:disabled { opacity: .45; cursor: wait; }
 
 /* Automações persistentes dos itens: switches compactos e um painel escalável. */
 .gum.sheet.actor .state-effect-automation {

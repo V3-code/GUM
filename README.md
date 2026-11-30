@@ -6,7 +6,7 @@
 
 Uma ferramenta não oficial para criar personagens, conduzir combates e administrar campanhas de GURPS no Foundry VTT.
 
-![Versão](https://img.shields.io/badge/versão-1.6.33-beta-8a7d5f)
+![Versão](https://img.shields.io/badge/versão-1.6.34-beta-8a7d5f)
 ![Foundry VTT](https://img.shields.io/badge/Foundry_VTT-13–14-8a7d5f)
 ![Status](https://img.shields.io/badge/status-beta_funcional-4f6b58)
 ![Idiomas](https://img.shields.io/badge/idiomas-PT--BR_%7C_EN-596878)
@@ -21,11 +21,12 @@ No Foundry VTT, acesse **Game Systems → Install System**, cole a URL abaixo no
 https://raw.githubusercontent.com/V3-code/GUM/master/system.json
 ```
 
-As novas versões serão detectadas pelo próprio Foundry. Se preferir, você também pode baixar o pacote da [versão v1.6.33-beta](https://github.com/V3-code/GUM/releases/tag/v1.6.33-beta).
+As novas versões serão detectadas pelo próprio Foundry. Se preferir, você também pode baixar o pacote da [versão v1.6.34-beta](https://github.com/V3-code/GUM/releases/tag/v1.6.34-beta).
 
 ## O que o GUM oferece
 
 - **Ficha completa:** atributos, perícias, vantagens, desvantagens, equipamentos, magias, poderes, recursos e cálculos derivados.
+- **Ficha resumida opcional para Monstros/NPCs:** ações agrupadas, defesas ativas, RD visual recolhível, recursos e acesso rápido por favoritos. Veja o [guia da ficha resumida](docs/compact-actor-sheet.pt-BR.md).
 - **Integração com o GCS:** importação de personagens, templates e bibliotecas, preservando nomes e siglas de tipos de dano em português ou inglês sem perder sua equivalência mecânica.
 - **Fontes de conteúdo configuráveis:** cada mesa cria seus próprios compêndios e escolhe quais serão usados pelo sistema; os status do token são configurados diretamente nas opções do mundo.
 - **Combate assistido:** aplicação de dano com RD sensível ao tipo, ferimentos, condições, efeitos, modificadores e gerenciamento de estados.

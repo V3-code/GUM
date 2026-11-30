@@ -7,6 +7,7 @@ import { ModifierBrowser } from "../module/apps/modifier-browser.js";
 import { ConditionBrowser } from "../module/apps/condition-browser.js";
 import { EffectBrowser } from "../module/apps/effect-browser.js";
 import { GurpsActorSheet } from "../module/actor/gurps-actor-sheet.js";
+import { GurpsCompactActorSheet } from "../module/actor/gurps-compact-actor-sheet.js";
 import "../scripts/journal-pdf.js";
 import { GurpsItemSheet } from "../module/item/gurps-item-sheet.js";
 import { MoneySourceSheet } from "../module/item/money-source-sheet.js";
@@ -69,6 +70,7 @@ import { evaluateModifierRollFormulaSync, hasModifierRollFormula } from "../modu
 import { resolveAttackDamageDisplay } from "../module/utils/attack-damage-display.mjs";
 import { formatDamageNature, resolveDamageNature } from "../module/utils/damage-nature.mjs";
 import { canUserCreateActors } from "../module/utils/actor-creation-permission.mjs";
+import { ACTOR_PRESENTATIONS, actorPresentationForSheetClass, applyActorPresentationData, normalizeActorPresentation } from "../module/utils/actor-presentation.mjs";
 import { resolveRollReference } from "../module/utils/roll-reference-resolver.mjs";
 import { CONTENT_SOURCE_PURPOSES, contentSourceService } from "../module/services/content-source-service.mjs";
 import { applyMagicConsumptionTrigger, prepareMagicConsumptionSession } from "../module/services/magic-consumption-service.mjs";
@@ -3503,6 +3505,11 @@ Hooks.once('init', async function() {
     ActorsCollection.registerSheet("gum", GurpsActorSheet, { 
         types: ["character"], makeDefault: true 
     }); 
+    ActorsCollection.registerSheet("gum", GurpsCompactActorSheet, {
+        types: ["character"],
+        makeDefault: false,
+        label: game.i18n.localize("GUM.CompactSheet.Label")
+    });
     ItemsCollection.registerSheet("gum", GurpsItemSheet, { makeDefault: true });
     ItemsCollection.registerSheet("gum", MoneySourceSheet, {
         types: ["money_source"],
@@ -3544,6 +3551,38 @@ Hooks.once('init', async function() {
         if (!hasDefaultModifierFlag) {
             actor.updateSource({ "flags.gum.useDefaultModifiers": true });
         }
+
+        const requestedPresentation = normalizeActorPresentation(foundry.utils.getProperty(source, "flags.gum.actorPresentation"));
+        const requestedSheetClass = foundry.utils.getProperty(source, "flags.core.sheetClass");
+        const presentation = requestedPresentation
+            ?? actorPresentationForSheetClass(requestedSheetClass)
+            ?? ACTOR_PRESENTATIONS.STANDARD;
+        actor.updateSource(applyActorPresentationData({}, presentation));
+    });
+
+    Hooks.on("preUpdateActor", (actor, changed) => {
+        if (actor.type !== "character") return;
+        const hasChangedPath = path => Object.prototype.hasOwnProperty.call(changed, path)
+            || foundry.utils.hasProperty(changed, path);
+        const changedValue = path => Object.prototype.hasOwnProperty.call(changed, path)
+            ? changed[path]
+            : foundry.utils.getProperty(changed, path);
+        const presentationChanged = hasChangedPath("flags.gum.actorPresentation");
+        const sheetClassChanged = hasChangedPath("flags.core.sheetClass");
+        if (!presentationChanged && !sheetClassChanged) return;
+
+        if (presentationChanged) {
+            const presentation = normalizeActorPresentation(
+                changedValue("flags.gum.actorPresentation"),
+                ACTOR_PRESENTATIONS.STANDARD
+            );
+            foundry.utils.setProperty(changed, "flags.gum.actorPresentation", presentation);
+            foundry.utils.setProperty(changed, "flags.core.sheetClass", applyActorPresentationData({}, presentation).flags.core.sheetClass);
+            return;
+        }
+
+        const presentation = actorPresentationForSheetClass(changedValue("flags.core.sheetClass"));
+        if (presentation) foundry.utils.setProperty(changed, "flags.gum.actorPresentation", presentation);
     });
 
     // Popula novos personagens apenas com regras/condições passivas.

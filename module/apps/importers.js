@@ -9,6 +9,7 @@ import { GUM_ITEM_BUNDLE_VERSION, parseItemBundle, prepareItemBundle, previewIte
 import { itemNameIdentities, itemNameIdentity, normalizeItemAliases, normalizeItemName } from "../utils/item-name-aliases.mjs";
 import { HYBRID_IMPORT_SCOPE_SETTING, hybridImportScopeCapabilities, normalizeHybridImportScope } from "../utils/hybrid-import-policy.mjs";
 import { normalizeDamageResistanceObject } from "../utils/damage-types.mjs";
+import { ACTOR_PRESENTATIONS, applyActorPresentationData, normalizeActorPresentation, resolveActorPresentation } from "../utils/actor-presentation.mjs";
 
 const GCS_LIBRARY_TYPES_BY_EXTENSION = {
     skl: "skill", spl: "spell", eqp: "equipment", adq: "advantage",
@@ -545,7 +546,37 @@ async function updateActorFromGCS(actor, actorData, fileName) {
 /**
  * Importa um arquivo .gcs, criando um Ator ou atualizando exclusivamente o Ator informado.
  */
-export async function importFromGCS({ actor = null } = {}) {
+async function chooseGCSActorPresentation() {
+    return new Promise(resolve => {
+        new Dialog({
+            title: game.i18n.localize("GUM.ActorPresentation.ImportTitle"),
+            content: `<form class="gum-character-json-import gum-actor-presentation-choice">
+                <p>${game.i18n.localize("GUM.ActorPresentation.ImportHint")}</p>
+                <label class="gum-character-json-import__mode"><input type="radio" name="actor-presentation" value="standard" checked><span><strong>${game.i18n.localize("GUM.ActorPresentation.Standard")}</strong><small>${game.i18n.localize("GUM.ActorPresentation.StandardHint")}</small></span></label>
+                <label class="gum-character-json-import__mode"><input type="radio" name="actor-presentation" value="compact"><span><strong>${game.i18n.localize("GUM.ActorPresentation.Compact")}</strong><small>${game.i18n.localize("GUM.ActorPresentation.CompactHint")}</small></span></label>
+            </form>`,
+            buttons: {
+                import: {
+                    icon: '<i class="fas fa-file-import"></i>',
+                    label: game.i18n.localize("GUM.ActorPresentation.Continue"),
+                    callback: html => resolve(html.find('input[name="actor-presentation"]:checked').val() || ACTOR_PRESENTATIONS.STANDARD)
+                },
+                cancel: {
+                    icon: '<i class="fas fa-times"></i>',
+                    label: game.i18n.localize("GUM.CompactSheet.Cancel"),
+                    callback: () => resolve(null)
+                }
+            },
+            default: "import",
+            close: () => resolve(null)
+        }, {
+            classes: ["dialog", "gum", "gum-dialog", "gum-sheet-edit-dialog", "gum-actor-presentation-dialog"],
+            width: 520
+        }).render(true);
+    });
+}
+
+export async function importFromGCS({ actor = null, presentation = null } = {}) {
     if (actor && !canUserImportIntoActor(game.user, actor)) {
         return ui.notifications.error("Você não tem permissão para importar nesta ficha.");
     }
@@ -562,6 +593,10 @@ export async function importFromGCS({ actor = null } = {}) {
         const fileContent = await file.text();
         
         try {
+            const selectedPresentation = actor
+                ? null
+                : normalizeActorPresentation(presentation) ?? await chooseGCSActorPresentation();
+            if (!actor && !selectedPresentation) return;
             const gcsData = JSON.parse(fileContent); 
             const actorData = await parseGCSCharacter(gcsData, actor ? {
                 fallbackActorImage: actor.img,
@@ -572,6 +607,7 @@ export async function importFromGCS({ actor = null } = {}) {
                 const imported = await updateActorFromGCS(actor, actorData, file.name);
                 if (imported) ui.notifications.info(`Ficha "${actor.name}" atualizada com sucesso!`);
             } else {
+                applyActorPresentationData(actorData, selectedPresentation);
                 const created = await Actor.create(actorData);
                 const automationReport = await game.gum.syncActorItemAutomations(created, { mode: "initial" });
                 if (automationReport.errors.length) {
@@ -4313,6 +4349,7 @@ export async function prepareGumCharacterImportData(source, { hybrid = false } =
     delete actorData._id;
     delete actorData._stats;
     if (actorData.folder && !game.folders?.get?.(actorData.folder)) actorData.folder = null;
+    applyActorPresentationData(actorData, resolveActorPresentation(actorData));
 
     if (!hybrid) return actorData;
 
