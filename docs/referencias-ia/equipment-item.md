@@ -328,7 +328,7 @@ Common fields:
 | Field | Type | Use |
 | --- | --- | --- |
 | `mode` | string | Mode name. |
-| `skill_name` | string | Skill used; should match the actor's skill name. |
+| `skill_name` | string | Skill, attribute, fixed value or comma-separated alternatives with optional modifiers. |
 | `skill_level_mod` | number | Skill-level modifier. |
 | `damage_formula` | string | Main damage formula. |
 | `damage_type` | string | Damage type. |
@@ -343,7 +343,11 @@ Common fields:
 | `fragmentation_damage` | object | Fragmentation. |
 | `onDamageEffects` | object | Effects specific to this attack. |
 
-`groups` is a comma-separated string, not an array. Basic formulas recognize aliases such as `GdP`/`thr` and `GdB`/`sw`, as well as dice formulas such as `2d+1`.
+The editor presents `groups` as attack-group tags used by automation. Prefer a CSV string for new data. The engine also accepts existing arrays and the legacy `tags` field.
+
+Basic formulas recognize aliases such as `GdP`/`thr` and `GdB`/`sw`, as well as dice formulas such as `2d+1`. Damage summaries remain visible when their sections are collapsed.
+
+In version 1.6.35-beta, character-owned equipment can open a separate skill picker. Add to references retains existing alternatives, modifiers and the selection function of expressions such as `max(DX-5, Bow)` or `min(DX, Broadsword)`. Replace reference fills only the chosen skill. Changes are persisted when the mode of use is saved.
 
 ## 10. Melee attack
 
@@ -385,7 +389,16 @@ Common fields:
 }
 ```
 
-Exclusive fields: `reach`, `parry`, `block`, `parry_default`, and `block_default`. When a `*_default` field is `true`, defense may be calculated from the actor's skill; use `false` to preserve an explicitly fixed value.
+Exclusive fields include `reach`, `parry`, `block`, `parry_default` and `block_default`. Legacy data continues to be interpreted through its values and flags. For new modes, use `parry_mode` and `block_mode` with one of the following values.
+
+| Mode | Behavior |
+| --- | --- |
+| `calculated` | Calculates defense from skill level and applies the numeric adjustment in `parry` or `block`. |
+| `fixed` | Uses the explicit `parry` or `block` value. |
+| `unavailable` | The defense is unavailable. |
+| `imported` | Preserves the GCS calculated value according to the recalculation settings. |
+
+The editor retains independent values in `parry_fixed`, `parry_adjustment`, `block_fixed` and `block_adjustment`. It synchronizes the `*_default` flags with the selected mode and retains imported values in `gcs_calculated_parry` and `gcs_calculated_block`.
 
 ## 11. Ranged attack
 

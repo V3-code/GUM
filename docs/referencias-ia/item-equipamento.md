@@ -328,7 +328,7 @@ Campos comuns:
 | Campo | Tipo | Uso |
 | --- | --- | --- |
 | `mode` | string | Nome do modo. |
-| `skill_name` | string | Perícia usada; deve corresponder ao nome no ator. |
+| `skill_name` | string | Perícia, atributo, valor fixo ou alternativas separadas por vírgula, com modificadores opcionais. |
 | `skill_level_mod` | number | Modificador do NH. |
 | `damage_formula` | string | Fórmula do dano principal. |
 | `damage_type` | string | Tipo de dano. |
@@ -343,7 +343,11 @@ Campos comuns:
 | `fragmentation_damage` | object | Fragmentação. |
 | `onDamageEffects` | object | Efeitos específicos deste ataque. |
 
-`groups` é uma string separada por vírgulas, não um array. As fórmulas básicas reconhecem aliases como `GdP`/`thr` e `GdB`/`sw`, além de fórmulas de dados como `2d+1`.
+O editor apresenta `groups` como tags de grupos de ataque usados nas automações. Prefira uma string CSV para novos dados. O motor também aceita arrays existentes e o campo antigo `tags`.
+
+As fórmulas básicas reconhecem aliases como `GdP`/`thr` e `GdB`/`sw`, além de fórmulas de dados como `2d+1`. Os resumos de dano permanecem visíveis quando o bloco está recolhido.
+
+Na versão 1.6.35-beta, a busca de perícias abre um diálogo para equipamentos vinculados a um personagem. Adicionar às referências conserva as alternativas, os modificadores e a função de seleção de expressões como `maior(DX-5, Arco)` ou `menor(DX, Espada)`. Substituir referência preenche apenas a perícia escolhida. A gravação ocorre ao salvar o modo de uso.
 
 ## 10. Ataque corpo a corpo
 
@@ -385,7 +389,16 @@ Campos comuns:
 }
 ```
 
-Campos exclusivos: `reach`, `parry`, `block`, `parry_default`, `block_default`. Quando um campo `*_default` é `true`, a defesa pode ser calculada a partir da perícia do ator; use `false` para preservar um valor fixo informado.
+Campos exclusivos incluem `reach`, `parry`, `block`, `parry_default` e `block_default`. Dados antigos continuam sendo interpretados por seus valores e flags. Para novos modos, use `parry_mode` e `block_mode` com um dos valores abaixo.
+
+| Modo | Comportamento |
+| --- | --- |
+| `calculated` | Calcula a defesa pelo NH e aplica o ajuste numérico de `parry` ou `block`. |
+| `fixed` | Usa o valor explícito de `parry` ou `block`. |
+| `unavailable` | A defesa fica indisponível. |
+| `imported` | Preserva o valor calculado do GCS conforme as configurações de recálculo. |
+
+O editor mantém valores independentes em `parry_fixed`, `parry_adjustment`, `block_fixed` e `block_adjustment`. Ele sincroniza as flags `*_default` com o modo selecionado e conserva os valores importados em `gcs_calculated_parry` e `gcs_calculated_block`.
 
 ## 11. Ataque à distância
 

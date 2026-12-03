@@ -1,0 +1,13 @@
+<form class="attack-skill-picker" autocomplete="off">
+  <input type="text" class="attack-editor-skill-query" aria-label="{{localize 'GUM.AttackEditor.searchSkill'}}" placeholder="{{localize 'GUM.SkillLink.SearchPlaceholder'}}">
+  <div class="attack-skill-picker-results">
+    {{#each skills}}
+    <label class="attack-skill-picker-option" data-skill-search="{{searchText}}">
+      <input type="radio" name="attack-skill" value="{{@index}}" {{checked selected}} required>
+      <span>{{displayName}}</span>
+      <small>{{localize "GUM.AttackEditor.nh"}} {{finalNh}}</small>
+    </label>
+    {{/each}}
+  </div>
+  <p class="attack-editor-hint attack-skill-picker-empty" {{#if skills.length}}hidden{{/if}} role="status">{{localize "GUM.AttackEditor.noSkills"}}</p>
+</form>

@@ -1,9 +1,28 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { resolveRollReference } from "../module/utils/roll-reference-resolver.mjs";
+import { resolveRollReference, appendRollReference } from "../module/utils/roll-reference-resolver.mjs";
 
 const attributes = { dx: { final: 14 }, iq: { final: 12 }, vont: { final: 11 } };
 const skill = (name, nh, specialization = "") => ({ id: `${name}-${specialization}`, type: "skill", name, system: { final_nh: nh, specialization } });
+
+test("picker additions retain alternatives and modifiers and leave repeated skills intact", () => {
+  assert.equal(appendRollReference("", "Arco"), "Arco");
+  assert.equal(appendRollReference("DX-5, Espada-2", "Arco"), "DX-5, Espada-2, Arco");
+  assert.equal(appendRollReference(" DX-5, Éspada-2 ", "espada"), " DX-5, Éspada-2 ");
+  assert.equal(appendRollReference("Armas(RIFLE)-2", "Armas (Rifle)"), "Armas(RIFLE)-2");
+  assert.equal(appendRollReference("Armas (Rifle)", "Armas (Pistola)"), "Armas (Rifle), Armas (Pistola)");
+  assert.equal(appendRollReference("DX-5", ""), "DX-5");
+});
+
+test("picker additions stay inside min/max expressions and resolve with the same selection rule", () => {
+  for (const mode of ["maior", "menor", "max", "min"]) {
+    const result = appendRollReference(`${mode}(DX-5, IQ-1)`, "Arco");
+    assert.equal(result, `${mode}(DX-5, IQ-1, Arco)`);
+    assert.equal(resolveRollReference(result, attributes, [skill("Arco", 15)]).value, ["min", "menor"].includes(mode) ? 9 : 15);
+  }
+  assert.equal(appendRollReference(" MAX (DX-5, Armas (Rifle, Pesado)-2) ", "Arco"), " MAX (DX-5, Armas (Rifle, Pesado)-2, Arco) ");
+  assert.equal(appendRollReference("menor()", "Arco"), "menor(Arco)");
+});
 
 test("ignora perícia não possuída ao escolher o melhor valor", () => {
   assert.deepEqual(resolveRollReference("DX-5, Arco", attributes, []), { available: true, value: 9, label: "DX-5", sourceType: "attribute" });

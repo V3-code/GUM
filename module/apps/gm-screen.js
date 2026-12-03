@@ -1216,8 +1216,8 @@ activateListeners(html) {
             const defaultDefense = calculateDefaultDefense(nh);
             const fallbackParry = atk.parry_default && defaultDefense !== null ? defaultDefense : atk.parry;
             const fallbackBlock = atk.block_default && defaultDefense !== null ? defaultDefense : atk.block;
-            const parry = normalizeDefenseValue(atk.final_parry ?? fallbackParry);
-            const block = normalizeDefenseValue(atk.final_block ?? fallbackBlock);
+            const parry = normalizeDefenseValue(Object.hasOwn(atk, "final_parry") ? atk.final_parry : fallbackParry);
+            const block = normalizeDefenseValue(Object.hasOwn(atk, "final_block") ? atk.final_block : fallbackBlock);
 
             attackGroups[item.id].modes.push({
                 label: atk.mode,

@@ -80,8 +80,8 @@ test("actor defense displays and inventory cards share the active equipment togg
     main.lastIndexOf("attributes.dodge.final = applyEquipmentDefenseBonus") > main.lastIndexOf("for (const attr of allAttributes)"),
     "Dodge DB must be applied after the final attribute pass so it is not overwritten"
   );
-  assert.match(main, /return applyEquipmentDefenseBonus\(finalImportedDefense, activeEquipmentDefenseBonus\)/);
-  assert.match(main, /return applyEquipmentDefenseBonus\(`\$\{baseValue \+ defenseNhBonuses\.passive \+ defenseNhBonuses\.temp\}/);
+  assert.match(main, /resolveAttackDefense\(attack, defenseType/);
+  assert.match(main, /applyEquipmentDefenseBonus\(defense, activeEquipmentDefenseBonus\)/);
   assert.match(actorTemplate, /data-defense-bonus-included="true"/);
   assert.match(actorTemplate, /item-toggle-defense-bonus/);
   assert.match(actorSheet, /system\.defense_bonus_active/);

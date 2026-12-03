@@ -470,7 +470,7 @@ function chooseGCSActorChanges(plan) {
             if (!groups.has(type)) groups.set(type, []);
             groups.get(type).push({ item, index });
         });
-        const categories = [...groups.entries()].map(([type, rows]) => `<details class="template-review-category" open><summary><span>${typeLabels[type] || type}</span><strong>${rows.length}</strong></summary><ul class="template-review-list">${rows.map(({ item, index }) => `<li><label class="template-review-card gcs-import-review-card"><input type="checkbox" name="${kind}" value="${index}" ${checked ? "checked" : ""}><span class="template-review-card__main"><strong>${escapeImportHTML(item.name)}</strong><small>${escapeImportHTML(typeLabels[item.type] || item.type || "Item")}</small></span></label></li>`).join("")}</ul></details>`).join("");
+        const categories = [...groups.entries()].map(([type, rows]) => `<details class="template-review-category" open><summary><span>${typeLabels[type] || type}</span><strong>${rows.length}</strong></summary><ul class="template-review-list">${rows.map(({ item, index }) => `<li><label class="template-review-card gcs-import-review-card"><input type="checkbox" name="${kind}" value="${index}" ${checked ? "checked" : ""}><span class="template-review-card__main"><strong>${escapeImportHTML(item.name)}</strong><small>${escapeImportHTML(typeLabels[item.type] || item.type || "Item")}</small>${item.flags?.gum?.attackReconciliation?.removed?.length ? `<small class="attack-import-warning">${escapeImportHTML(game.i18n.format("GUM.AttackEditor.RemovedModes", { count: item.flags.gum.attackReconciliation.removed.length }))}: ${escapeImportHTML(item.flags.gum.attackReconciliation.removed.map(mode => mode.mode || mode.id).join(", "))}</small>` : ""}</span></label></li>`).join("")}</ul></details>`).join("");
         return `<details class="template-review-section gcs-import-review-section" ${open ? "open" : ""}><summary><span>${title}</span><strong>${entries.length}</strong></summary>${categories}</details>`;
     };
     const unchanged = plan.unchanged.map(entry => `<li>${escapeImportHTML(entry.incoming.name)}</li>`).join("");
@@ -2975,6 +2975,9 @@ function parseGCSLibraryEquipment(gcsEquip, { bodyProfileId = "humanoid" } = {})
             const attackNotes = weaponNotes || equipmentNotes;
             const attackData = {
                 mode: gcsWeapon.usage || "Ataque",
+                gcs_weapon_id: String(gcsWeapon.id || ""),
+                gcs_calculated_parry: "",
+                gcs_calculated_block: "",
                 skill_name: defaultSkill,
                 damage_formula: damageFormula,
                 damage_type: gcsDamage.type,

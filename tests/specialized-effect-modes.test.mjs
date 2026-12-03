@@ -49,7 +49,7 @@ test("modo de combate separa ataque, defesas, recálculo e dano", () => {
   for (const field of ["component", "operation", "value", "value_mode", "cap", "replace_armor_divisor", "replace_type", "replace_nature"]) assert.match(sheet, new RegExp(`combat_damage_changes\\.\\{\\{change\\.index\\}\\}\\.${field}`));
   assert.doesNotMatch(sheet, /combat_damage_changes\.\{\{change\.index\}\}\.property/);
   assert.match(sheet, /GUM\.EffectSheet\.Tracking/);
-  assert.match(main, /shouldRecalculate \? attack\.final_nh \+ rollOnlyAttackDelta : attackSkillNh/);
+  assert.match(main, /shouldRecalculate && attack\.final_nh !== null[\s\S]*?attack\.final_nh \+ rollOnlyAttackDelta : attackSkillNh/);
   assert.match(main, /change\.operation === "per_die"/);
   assert.match(main, /change\.operation === "extra_dice"/);
   assert.match(main, /change\.operation === "override"/);

@@ -1,3 +1,4 @@
+import { reconcileEquipmentAttackModes } from "./attack-reconciliation.mjs";
 function documentId(document) {
   return document?.id || document?._id || "";
 }
@@ -12,7 +13,7 @@ function markReplacedAttackModesForDeletion(update, existing) {
   for (const field of ["melee_attacks", "ranged_attacks"]) {
     if (!Object.hasOwn(update.system || {}, field)) continue;
 
-    const previousModes = existing?.system?.[field] || {};
+    const previousModes = (existing?._source?.system || existing?.system)?.[field] || {};
     const importedModes = update.system?.[field] || {};
     for (const attackId of Object.keys(previousModes)) {
       if (!Object.hasOwn(importedModes, attackId)) {
@@ -75,7 +76,7 @@ export function prepareGCSActorItemChanges(plan, selection, { randomID }) {
 
   const additions = selectedAdditions.map(rewriteParent);
   const updates = selectedUpdates.map(({ existing, incoming }) => {
-    const update = cloneDocument(incoming);
+    const update = reconcileEquipmentAttackModes(existing, cloneDocument(incoming));
     update._id = documentId(existing);
     return markReplacedAttackModesForDeletion(rewriteParent(update), existing);
   });

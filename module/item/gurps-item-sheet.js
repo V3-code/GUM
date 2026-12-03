@@ -1,3 +1,6 @@
+import { openAttackEditor } from "../apps/attack-editor.js";
+import { attackDefenseConfiguration, presentAttackDefenses } from "../utils/attack-defense.mjs";
+import { createDefaultAttack } from "../utils/equipment-resolution.mjs";
 import { calculateItemTraitCost, parseTraitAdjustment } from "../utils/trait-cost.mjs";
 import { EffectBrowser } from "../apps/effect-browser.js"; 
 import { ConditionBrowser } from "../apps/condition-browser.js"; 
@@ -244,6 +247,10 @@ _promptMultipleReferences(parsedList) {
         context.system = this.item.type === "equipment"
             ? foundry.utils.deepClone(this.item._source?.system || itemData.system)
             : itemData.system;
+        if (this.item.type === "equipment") {
+            context.system.melee_attacks = Object.fromEntries(Object.entries(context.system.melee_attacks || {})
+                .map(([id, attack]) => [id, presentAttackDefenses(attack)]));
+        }
         context.flags = itemData.flags;
         context.canUseItemAttachmentDrops = this._canUseItemAttachmentDrops();
         context.attackMinStrength = this._normalizeAttackMinStrength(itemData.system?.attack_roll?.min_strength);
@@ -489,7 +496,7 @@ _promptMultipleReferences(parsedList) {
             const rangedAttackChanges = localizeAttackChanges(describeEquipmentAttackChanges(baseEquipmentSystem.ranged_attacks, resolution.rangedAttacks, resolution.steps, "ranged"));
             const createdAttackCards = (attacks, changes) => Object.entries(attacks || {})
                 .filter(([id]) => changes[id]?.created)
-                .map(([id, attack]) => ({ id, ...attack, change: changes[id] }));
+                .map(([id, attack]) => ({ id, ...presentAttackDefenses(attack), change: changes[id] }));
             context.equipmentMeleeAttackChanges = meleeAttackChanges;
             context.equipmentRangedAttackChanges = rangedAttackChanges;
             context.equipmentCreatedMeleeAttacks = createdAttackCards(resolution.meleeAttacks, meleeAttackChanges);
@@ -529,6 +536,13 @@ _promptMultipleReferences(parsedList) {
             context.eqpModifierAdjustment = normalized;
             context.eqpModifierFeatures = normalized.features.map(feature => ({
                 ...feature,
+                attack: {
+                    ...feature.attack,
+                    parry_mode: attackDefenseConfiguration(feature.attack, "parry").mode,
+                    parry: attackDefenseConfiguration(feature.attack, "parry").value,
+                    block_mode: attackDefenseConfiguration(feature.attack, "block").mode,
+                    block: attackDefenseConfiguration(feature.attack, "block").value
+                },
                 per_level: feature.perLevel,
                 attack_type: feature.attackType,
                 selector_field: feature.selectorField,
@@ -2072,106 +2086,27 @@ _onAddAttack(ev) {
         }); 
     } 
  
-    _getDefaultAttackData(attackType) { 
-        const baseAttack = { 
-            mode: "", 
-            skill_name: "", 
-            skill_level_mod: 0, 
-            damage_formula: "", 
-            damage_type: "", 
-            damage_scaling: "", 
-            armor_divisor: null, 
-            min_strength: null, 
-            unbalanced: false, 
-            fencing: false, 
-            follow_up_damage: { 
-                formula: "", 
-                type: "",
-                scaling: "",  
-                armor_divisor: null
-            }, 
-            fragmentation_damage: { 
-                formula: "", 
-                type: "",
-                scaling: "",  
-                armor_divisor: null 
-            } 
-        }; 
- 
-        if (attackType === "melee") { 
-        return { 
-                ...baseAttack, 
-                mode: "Novo Ataque", 
-                damage_formula: "GdB", 
-                damage_type: "cort",
-                damage_scaling: "", 
-                reach: "C", 
-                parry: "0", 
-                block: "", 
-                parry_default: true, 
-                block_default: true, 
-                min_strength: "" 
-            }; 
-        } 
- 
-        return { 
-            ...baseAttack, 
-            mode: "Novo Tiro", 
-            damage_formula: "GdP", 
-            damage_type: "perf",
-            damage_scaling: "",  
-            accuracy: "", 
-            range: "100/200", 
-            rof: "1", 
-            shots: "1", 
-            rcl: "", 
-            mag: "", 
-            min_strength: "" 
-        }; 
-    } 
- 
-    _openAttackEditorDialog({attackType, attackId, attackData, isEdit = false}) { 
-        const title = isEdit 
-            ? (attackType === "melee" ? "Editar Ataque Corpo a Corpo" : "Editar Ataque à Distância") 
-            : (attackType === "melee" ? "Novo Ataque Corpo a Corpo" : "Novo Ataque à Distância"); 
-        const content = this._renderAttackEditorForm(attackType, attackId, attackData); 
- 
-new Dialog({ 
-            title, 
-            content, 
-            buttons: { 
-                save: { 
-                    icon: '<i class="fas fa-save"></i>', 
-                    label: "Salvar", 
-                    callback: async (html) => { 
-                        const form = html.find("form")[0]; 
-                        const updateData = this._collectAttackFormData(form); 
-                        if (Object.keys(updateData).length > 0) { 
-                            await this.item.update(updateData); 
-                        } 
-                    } 
-                }, 
-                cancel: { 
-                    icon: '<i class="fas fa-times"></i>', 
-                    label: "Cancelar" 
-                } 
-            }, 
-            default: "save" 
-        }, { 
-            classes: ["dialog", "gum-dialog", "attack-editor-dialog", "gum", "sheet", "item"],
-            width: 560,
-            height: 660,
-            resizable: true
-        }).render(true); 
-    } 
- 
+    _getDefaultAttackData(attackType) {
+        const attack = createDefaultAttack(attackType);
+        if (attackType === "melee") {
+            attack.parry_mode = "calculated";
+            attack.block_mode = "unavailable";
+            attack.block_default = false;
+        }
+        return attack;
+    }
+
+    _openAttackEditorDialog(options) {
+        return openAttackEditor(this.item, options);
+    }
+
     _onEditAttack(ev) { 
         const attackItem = $(ev.currentTarget).closest('.attack-item'); 
         const attackId = attackItem.data('attack-id'); 
         const attackType = attackItem.data('attack-type'); 
         if (!attackId || !attackType) return; 
  
-        const attackData = foundry.utils.getProperty(this.item, `system.${attackType}_attacks.${attackId}`); 
+        const attackData = foundry.utils.getProperty(this.item._source, `system.${attackType}_attacks.${attackId}`);
         if (!attackData) return; 
  
         this._openAttackEditorDialog({ 
@@ -2180,220 +2115,6 @@ new Dialog({
             attackData, 
             isEdit: true 
         }); 
-    } 
- 
-    _collectAttackFormData(form) { 
-        const inputs = Array.from(form.querySelectorAll("[data-name]")); 
-        const updateData = {}; 
- 
-        inputs.forEach((input) => { 
-            const path = input.dataset.name; 
-            if (!path) return; 
- 
-            let value; 
-            if (input.type === "checkbox") { 
-                value = input.checked; 
-            } else if (input.type === "number") { 
-                const raw = input.value.trim(); 
-                if (raw === "") { 
-                    value = null; 
-                } else { 
-                    const normalized = raw.replace(',', '.'); 
-                    const parsed = Number(normalized); 
-                    value = Number.isNaN(parsed) ? normalized : parsed; 
-                } 
-            } else { 
-                value = input.value; 
-            } 
- 
-            foundry.utils.setProperty(updateData, path, value); 
-        }); 
- 
-        return updateData; 
-    } 
- 
-    _renderAttackEditorForm(attackType, attackId, attackData) { 
-        const safe = (value) => foundry.utils.escapeHTML(String(value ?? "")); 
-        const basePath = `system.${attackType}_attacks.${attackId}`; 
-        const followUp = attackData.follow_up_damage ?? {}; 
-        const fragmentation = attackData.fragmentation_damage ?? {}; 
- 
-       const defaultParry = Boolean(attackData.parry_default); 
-        const defaultBlock = Boolean(attackData.block_default); 
-        const resolveDefaultDefense = (nhValue) => { 
-            const parsed = Number(nhValue); 
-            if (!Number.isFinite(parsed)) return ""; 
-            return Math.floor(parsed / 2) + 3; 
-        }; 
-        const defaultDefenseValue = resolveDefaultDefense(attackData.final_nh); 
-        const parryValue = defaultParry && defaultDefenseValue !== "" ? defaultDefenseValue : attackData.parry; 
-        const blockValue = defaultBlock && defaultDefenseValue !== "" ? defaultDefenseValue : attackData.block; 
- 
-        const commonFields = ` 
-            <div class="form-section"> 
-                <h4 class="section-title">Identificação</h4> 
-                <div class="form-row"> 
-                    <div class="row-label">Modo de Uso</div> 
-                    <div class="row-fields"> 
-                        <input type="text" data-name="${basePath}.mode" value="${safe(attackData.mode)}"/> 
-                    </div> 
-                </div> 
-                <div class="form-row"> 
-                    <div class="row-label">Perícia Vinculada</div> 
-                    <div class="row-fields"> 
-                        <input type="text" data-name="${basePath}.skill_name" value="${safe(attackData.skill_name)}" placeholder="Atributo, Perícia ou Valor Fixo"/> 
-                    </div> 
-                </div> 
-                <div class="form-row"> 
-                    <div class="row-label">Modificador Base de NH </div> 
-                    <div class="row-fields"> 
-                        <input type="number" data-name="${basePath}.skill_level_mod" value="${safe(attackData.skill_level_mod)}"/> 
-                    </div> 
-                </div> 
-                ${attackType === "melee" ? ` 
-                <div class="form-row"> 
-                    <div class="row-label">Alcance</div> 
-                    <div class="row-fields"> 
-                        <input type="text" data-name="${basePath}.reach" value="${safe(attackData.reach)}"/> 
-                    </div> 
-                </div> 
-                ` : ` 
-                <div class="form-row"> 
-                    <div class="row-label">Alcance</div> 
-                    <div class="row-fields"> 
-                        <input type="text" data-name="${basePath}.range" value="${safe(attackData.range)}"/> 
-                    </div> 
-                </div> 
-                `} 
-                <div class="form-row"> 
-                    <div class="row-label">Força Mínima(ST min)</div> 
-                    <div class="row-fields"> 
-                        <input type="text" data-name="${basePath}.min_strength" value="${safe(attackData.min_strength)}"/> 
-                    </div> 
-                </div> 
-            </div> 
-            <div class="form-section"> 
-                <h4 class="section-title">Dano</h4> 
-                <div class="attack-damage-table">
-                    <div class="damage-table-spacer"></div>
-                    <div class="damage-col-label">Fórmula</div>
-                    <div class="damage-col-label">Tipo</div>
-                    <div class="damage-col-label">Natureza</div>
-                    <div class="damage-col-label">Div.</div>
-                    <div class="damage-col-label">Escala</div>
-
-                    <div class="row-label">Dano Primário</div>
-                    <input type="text" data-name="${basePath}.damage_formula" value="${safe(attackData.damage_formula)}"/>
-                    <input type="text" data-name="${basePath}.damage_type" value="${safe(attackData.damage_type)}"/>
-                    <input type="text" data-name="${basePath}.damage_nature" value="${safe(attackData.damage_nature)}" placeholder="FOG"/>
-                    <input type="number" step="0.1" data-name="${basePath}.armor_divisor" value="${safe(attackData.armor_divisor)}" title="Divisor de Armadura"/>
-                    <input type="text" data-name="${basePath}.damage_scaling" value="${safe(attackData.damage_scaling)}" placeholder="Ex: +1d6/point" title="Progressão de dano importada/editável. Ex: +1d6/point"/>
-                    
-                    <div class="row-label">Dano Acompanhamento</div>
-                    <input type="text" data-name="${basePath}.follow_up_damage.formula" value="${safe(followUp.formula)}"/>
-                    <input type="text" data-name="${basePath}.follow_up_damage.type" value="${safe(followUp.type)}"/>
-                    <input type="text" data-name="${basePath}.follow_up_damage.nature" value="${safe(followUp.nature)}" placeholder="Natureza"/>
-                    <input type="number" step="0.1" data-name="${basePath}.follow_up_damage.armor_divisor" value="${safe(followUp.armor_divisor)}" title="Divisor"/>
-                    <input type="text" data-name="${basePath}.follow_up_damage.scaling" value="${safe(followUp.scaling)}" placeholder="Ex: +1d6/point" title="Progressão de dano importada/editável. Ex: +1d6/point"/>
-                    <div class="row-label">Dano de Fragmentação</div>
-                    <input type="text" data-name="${basePath}.fragmentation_damage.formula" value="${safe(fragmentation.formula)}"/>
-                    <input type="text" data-name="${basePath}.fragmentation_damage.type" value="${safe(fragmentation.type)}"/>
-                    <input type="text" data-name="${basePath}.fragmentation_damage.nature" value="${safe(fragmentation.nature)}" placeholder="Natureza"/>
-                    <input type="number" step="0.1" data-name="${basePath}.fragmentation_damage.armor_divisor" value="${safe(fragmentation.armor_divisor)}" title="Divisor"/>
-                    <input type="text" data-name="${basePath}.fragmentation_damage.scaling" value="${safe(fragmentation.scaling)}" placeholder="Ex: +1d6/point" title="Progressão de dano importada/editável. Ex: +1d6/point"/>
-                </div>
-            </div>
-        `; 
- 
-        const meleeFields = ` 
-            <div class="form-section"> 
-                <h4 class="section-title">Defesa</h4> 
-                <div class="form-row"> 
-                    <div class="row-label">Aparar</div> 
-                    <div class="row-fields"> 
-                        <div class="form-grid-2"> 
-                            <input type="text" data-name="${basePath}.parry" value="${safe(parryValue)}" ${defaultParry ? "disabled" : ""}/> 
-                            <label class="custom-checkbox defense-toggle"> 
-                                <input type="checkbox" data-name="${basePath}.parry_default" ${defaultParry ? "checked" : ""}/> 
-                                <span>Aparar Padrão</span> 
-                            </label> 
-                        </div> 
-                    </div> 
-                </div> 
-                <div class="form-row"> 
-                    <div class="row-label">Bloqueio</div> 
-                    <div class="row-fields"> 
-                        <div class="form-grid-2"> 
-                            <input type="text" data-name="${basePath}.block" value="${safe(blockValue)}" ${defaultBlock ? "disabled" : ""}/> 
-                            <label class="custom-checkbox defense-toggle"> 
-                                <input type="checkbox" data-name="${basePath}.block_default" ${defaultBlock ? "checked" : ""}/> 
-                                <span>Bloqueio Padrão</span> 
-                            </label> 
-                        </div> 
-                    </div> 
-                </div> 
-                <div class="form-row"> 
-                    <div class="row-label">Características</div> 
-                    <div class="row-fields"> 
-                        <div class="form-grid-2"> 
-                            <label class="custom-checkbox"> 
-                                <input type="checkbox" data-name="${basePath}.unbalanced" ${attackData.unbalanced ? "checked" : ""}/> 
-                                <span>Desbalanceada(U)</span> 
-                            </label> 
-                            <label class="custom-checkbox"> 
-                                <input type="checkbox" data-name="${basePath}.fencing" ${attackData.fencing ? "checked" : ""}/> 
-                                <span>Esgrima(F)</span> 
-                            </label> 
-                        </div> 
-                    </div> 
-                </div> 
-            </div> 
-        `; 
- 
-const rangedFields = ` 
-    <div class="form-section"> 
-        <h4 class="section-title">Precisão & Alcance</h4> 
-        <div class="form-row"> 
-            <div class="row-label">Precisão(PREC)</div> 
-            <div class="row-fields"> 
-                <input type="text" data-name="${basePath}.accuracy" value="${safe(attackData.accuracy)}"/> 
-            </div> 
-        </div> 
-        <div class="form-row"> 
-            <div class="row-label">Cadência de Tiros(CdT)</div> 
-            <div class="row-fields"> 
-                <input type="text" data-name="${basePath}.rof" value="${safe(attackData.rof)}"/> 
-            </div> 
-        </div> 
-        <div class="form-row"> 
-            <div class="row-label">Tiros(T)</div> 
-            <div class="row-fields"> 
-                <input type="text" data-name="${basePath}.shots" value="${safe(attackData.shots)}"/> 
-            </div> 
-        </div> 
-        <div class="form-row"> 
-            <div class="row-label">Recuo(RCO)</div> 
-            <div class="row-fields"> 
-                <input type="text" data-name="${basePath}.rcl" value="${safe(attackData.rcl)}"/> 
-            </div> 
-        </div> 
-        <div class="form-row"> 
-            <div class="row-label">Magnitude(Mag)</div> 
-            <div class="row-fields"> 
-                <input type="text" data-name="${basePath}.mag" value="${safe(attackData.mag)}"/> 
-            </div> 
-        </div> 
-    </div> 
-`; 
- 
-               return ` 
-            <div class="attack-editor-dialog gum sheet item"> 
-                <form class="gum-dialog-content attack-editor-form"> 
-                    ${commonFields} 
-                    ${attackType === "melee" ? meleeFields : rangedFields} 
-                </form> 
-            </div> 
-        `; 
     } 
  
     _onDeleteAttack(ev) { 

@@ -1,3 +1,4 @@
+import { reconcileEquipmentAttackModes } from "./attack-reconciliation.mjs";
 function importedGCSId(item) {
   const value = item?.flags?.gum?.hybridImport?.gcsId;
   return value === null || value === undefined || value === "" ? null : String(value);
@@ -47,7 +48,7 @@ export function buildGCSActorReconciliation(existingItems = [], incomingItems = 
   const updates = [];
   const unchanged = [];
 
-  for (const incoming of incomingItems) {
+  for (let incoming of incomingItems) {
     const gcsId = importedGCSId(incoming);
     let existing = gcsId ? byGCSId.get(`${incoming.type}::${gcsId}`) : null;
     if (!existing) existing = byLegacyKey.get(legacyKey(incoming));
@@ -58,6 +59,7 @@ export function buildGCSActorReconciliation(existingItems = [], incomingItems = 
     }
 
     unmatchedExisting.delete(existing);
+    incoming = reconcileEquipmentAttackModes(existing, incoming);
     const entry = { existing, incoming };
     if (stableStringify(comparableItem(existing)) === stableStringify(comparableItem(incoming))) unchanged.push(entry);
     else updates.push(entry);

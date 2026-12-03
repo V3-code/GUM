@@ -1157,8 +1157,8 @@ async getData(options) {
                 const defaultDefense = calculateDefaultDefense(finalNh);
                 const fallbackParry = attack.parry_default && defaultDefense !== null ? defaultDefense : attack.parry;
                 const fallbackBlock = attack.block_default && defaultDefense !== null ? defaultDefense : attack.block;
-                const parryValue = attack.final_parry ?? fallbackParry;
-                const blockValue = attack.final_block ?? fallbackBlock;
+                const parryValue = Object.hasOwn(attack, "final_parry") ? attack.final_parry : fallbackParry;
+                const blockValue = Object.hasOwn(attack, "final_block") ? attack.final_block : fallbackBlock;
                 const normalizedParry = normalizeDefenseValue(parryValue);
                 const normalizedBlock = normalizeDefenseValue(blockValue);
                 return {

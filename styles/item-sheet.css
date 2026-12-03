@@ -4,6 +4,7 @@
 /* =================================================================== */
 
 @import url("./template-experience.css");
+@import url("./attack-editor.css");
 
 @font-face {
   font-family: "Roboto";
@@ -1798,6 +1799,8 @@ color:#121114;
   opacity: 0.7;
   cursor: not-allowed;
 }
+
+.attack-import-warning { color: var(--item-accent); }
 
 /* Polimento do bloco de avançados dentro do modo de ataque */
 .gum.sheet.item .attack-edit-mode details.item-sheet-advanced {

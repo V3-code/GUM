@@ -1,0 +1,79 @@
+<form class="attack-editor-form {{#if hasActor}}has-preview{{/if}}" autocomplete="off">
+  <div class="attack-editor-navigation">
+    <nav class="attack-editor-tabs" role="tablist" aria-label="{{localize 'GUM.AttackEditor.configuration'}}">
+      <button type="button" role="tab" id="general-{{skillListId}}" aria-controls="general-panel-{{skillListId}}" aria-selected="true" tabindex="0" data-attack-tab="general">{{localize "GUM.AttackEditor.generalTab"}}</button>
+      <button type="button" role="tab" id="damage-{{skillListId}}" aria-controls="damage-panel-{{skillListId}}" aria-selected="false" tabindex="-1" data-attack-tab="damage">{{localize "GUM.AttackEditor.damage"}}</button>
+      <button type="button" role="tab" id="effects-{{skillListId}}" aria-controls="effects-panel-{{skillListId}}" aria-selected="false" tabindex="-1" data-attack-tab="effects">{{localize "GUM.AttackEditor.effectsTab"}}</button>
+    </nav>
+  </div>
+  {{#if hasActor}}
+  <aside class="attack-editor-preview-panel" aria-live="polite">
+    <output class="attack-editor-preview"></output>
+    <small class="attack-editor-sources"></small>
+  </aside>
+  {{/if}}
+  <div class="attack-editor-tab-body">
+    <div class="attack-editor-tab-panel" role="tabpanel" id="general-panel-{{skillListId}}" aria-labelledby="general-{{skillListId}}" data-attack-panel="general">
+      <section class="attack-editor-section">
+        <div class="attack-editor-identity">
+          <label>{{localize "GUM.AttackEditor.mode"}}<input type="text" data-attack-field="mode" value="{{draft.mode}}" required></label>
+          <div class="attack-editor-skill">
+            <label><span>{{localize "GUM.AttackEditor.skill"}}</span><textarea rows="1" data-attack-field="skill_name" placeholder="{{localize 'GUM.AttackEditor.skillHint'}}">{{draft.skill_name}}</textarea></label>
+            <div class="attack-editor-skill-tools"><button type="button" class="attack-editor-search-skill" {{#unless hasActor}}disabled{{/unless}} title="{{localize 'GUM.AttackEditor.searchSkillHint'}}"><i class="fas fa-search" aria-hidden="true"></i> {{localize "GUM.AttackEditor.searchSkill"}}</button></div>
+          </div>
+        </div>
+      </section>
+      <section class="attack-editor-section">
+        <h3>{{localize "GUM.AttackEditor.characteristics"}}</h3>
+        <div class="attack-editor-statistics {{#unless melee}}is-ranged{{/unless}}">
+          <label title="{{localize 'GUM.AttackEditor.skillModifier'}}">{{localize "GUM.AttackEditor.skillModifierShort"}}<input type="number" data-attack-field="skill_level_mod" value="{{draft.skill_level_mod}}" step="1"></label>
+          {{#each statistics}}<label data-statistic="{{path}}">{{label}}<input type="{{type}}" data-attack-field="{{path}}" value="{{value}}"></label>{{/each}}
+        </div>
+        {{#unless melee}}<div class="attack-editor-ranged-statistics">{{#each rangedStatistics}}<label>{{label}}<input type="{{type}}" data-attack-field="{{path}}" value="{{value}}"></label>{{/each}}</div>{{/unless}}
+      </section>
+      {{#if melee}}
+      <section class="attack-editor-section">
+        <h3>{{localize "GUM.AttackEditor.defenses"}}</h3>
+        {{#each defenses}}
+        <div class="attack-editor-defense" data-defense-row="{{type}}">
+          <span class="attack-editor-defense-name" id="{{type}}-label-{{@root.skillListId}}">{{label}}</span>
+          <select aria-labelledby="{{type}}-label-{{@root.skillListId}}" data-attack-field="{{type}}_mode">{{#each modes}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+          <label class="attack-editor-defense-value" data-defense-value><span id="{{type}}-value-{{@root.skillListId}}" data-defense-value-label>{{localize "GUM.AttackEditor.adjustmentShort"}}</span><input type="text" aria-labelledby="{{type}}-label-{{@root.skillListId}} {{type}}-value-{{@root.skillListId}}" data-attack-field="{{type}}" value="{{value}}" pattern="[+\-]?[0-9]+.*"></label>
+          {{#if imported}}<small>{{localize "GUM.AttackEditor.importedValue"}} {{imported}}</small>{{/if}}
+        </div>
+        {{/each}}
+        <div class="attack-editor-properties">
+          <span id="properties-{{skillListId}}">{{localize "GUM.AttackEditor.properties"}}</span>
+          <div class="attack-editor-flags" role="group" aria-labelledby="properties-{{skillListId}}">
+            <button type="button" data-attack-toggle="fencing" aria-pressed="{{#if draft.fencing}}true{{else}}false{{/if}}" title="{{localize 'GUM.AttackEditor.fencingHint'}}">{{localize "GUM.Equipment.Attacks.Fencing"}}</button>
+            <button type="button" data-attack-toggle="unbalanced" aria-pressed="{{#if draft.unbalanced}}true{{else}}false{{/if}}" title="{{localize 'GUM.AttackEditor.unbalancedHint'}}">{{localize "GUM.Equipment.Attacks.Unbalanced"}}</button>
+            <input type="checkbox" data-attack-field="fencing" {{checked draft.fencing}} hidden>
+            <input type="checkbox" data-attack-field="unbalanced" {{checked draft.unbalanced}} hidden>
+          </div>
+        </div>
+      </section>
+      {{/if}}
+    </div>
+    <div class="attack-editor-tab-panel" role="tabpanel" id="damage-panel-{{skillListId}}" aria-labelledby="damage-{{skillListId}}" data-attack-panel="damage" hidden>
+      <section class="attack-editor-section">
+        {{#each damageGroups}}
+        <details class="attack-editor-damage" data-damage-prefix="{{prefix}}" {{#if (or primary open)}}open{{/if}}>
+          <summary><span>{{label}}</span><span class="attack-editor-damage-summary" aria-live="polite"></span></summary>
+          <div class="attack-editor-damage-fields">
+            {{#each fields}}<label>{{label}}<input type="{{type}}" data-attack-field="{{path}}" value="{{value}}" {{#if (eq type "number")}}min="0.1" step="any"{{/if}}></label>{{/each}}
+          </div>
+        </details>
+        {{/each}}
+      </section>
+    </div>
+    <div class="attack-editor-tab-panel" role="tabpanel" id="effects-panel-{{skillListId}}" aria-labelledby="effects-{{skillListId}}" data-attack-panel="effects" hidden>
+      <section class="attack-editor-section">
+        <label><span>{{localize "GUM.AttackEditor.groups"}}</span><div class="attack-editor-tags-field"><span class="attack-editor-tags"></span><input type="text" class="attack-editor-tag-input" aria-label="{{localize 'GUM.AttackEditor.addGroup'}}" placeholder="{{localize 'GUM.AttackEditor.addGroup'}}"></div></label>
+        <input type="hidden" data-attack-field="groups" value="{{groupsValue}}">
+        <p class="attack-editor-hint">{{localize "GUM.AttackEditor.groupsHint"}}</p>
+        <div class="attack-editor-effect-heading"><h4>{{localize "GUM.AttackEditor.onDamage"}}</h4><div><button type="button" class="attack-editor-browse-effects" title="{{localize 'GUM.AttackEditor.browseEffects'}}"><i class="fas fa-search" aria-hidden="true"></i><span class="sr-only">{{localize "GUM.AttackEditor.browseEffects"}}</span></button><button type="button" class="attack-editor-add-effect"><i class="fas fa-plus" aria-hidden="true"></i> {{localize "GUM.AttackEditor.addEffect"}}</button></div></div>
+        <div class="attack-editor-effects">{{#each effects}}{{> "systems/gum/templates/apps/attack-editor-effect.hbs"}}{{/each}}</div>
+      </section>
+    </div>
+  </div>
+</form>

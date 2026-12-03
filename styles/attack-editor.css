@@ -1,0 +1,376 @@
+/* Equipment attack editor. Its layout is independent of the item sheet. */
+.app.window-app.gum-attack-editor {
+  --attack-bg: #222126;
+  --attack-input: #29282e;
+  --attack-border: #403c47;
+  --attack-divider: #403c47;
+  --attack-text: #eeeaf1;
+  --attack-muted: #aaa5b1;
+  --attack-accent: #d1ad6b;
+  padding: 0;
+  min-width: min(360px, calc(100vw - 16px));
+  min-height: 280px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 24px);
+  border-radius: 7px;
+  background: var(--attack-bg);
+  color: var(--attack-text);
+  font-family: "Roboto", sans-serif;
+  font-size: 13px;
+}
+
+body.game .app.window-app.gum-attack-editor .window-header {
+  height: 36px;
+  flex: 0 0 36px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--attack-divider);
+  background: var(--attack-bg);
+}
+
+.gum-attack-editor .window-title { font-size: 13px; font-weight: 500; }
+.gum-attack-editor .window-header .close { color: var(--attack-muted); font-size: 12px; }
+.gum-attack-editor .window-header .close:hover { color: var(--attack-text); }
+.gum-attack-editor .window-resizable-handle {
+  border: 0;
+  background: transparent;
+  opacity: 0.35;
+}
+.gum-attack-editor .window-resizable-handle:hover { opacity: 0.8; }
+
+.window-app.gum-attack-editor .window-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--attack-bg);
+  color: var(--attack-text);
+}
+
+.gum-attack-editor .dialog-content {
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.gum-attack-editor .attack-editor-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+}
+
+.gum-attack-editor .attack-editor-form.has-preview {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.gum-attack-editor .attack-editor-navigation {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--attack-divider);
+}
+
+.gum-attack-editor .attack-editor-tabs { display: flex; justify-content: center; gap: 12px; }
+.gum-attack-editor .attack-editor-tabs button {
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 11px 24px 9px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--attack-muted);
+  font: 400 13px/1.4 "Roboto", sans-serif;
+  cursor: pointer;
+}
+
+.gum-attack-editor .attack-editor-tabs button[aria-selected="true"] {
+  border-bottom-color: var(--attack-accent);
+  color: var(--attack-text);
+  font-weight: 500;
+}
+
+.gum-attack-editor .attack-editor-tabs button:hover { color: var(--attack-text); }
+.gum-attack-editor .attack-editor-tab-body { min-height: 0; overflow: hidden; container-type: inline-size; }
+.gum-attack-editor .attack-editor-tab-panel {
+  height: 100%;
+  min-height: 0;
+  padding: 18px;
+  overflow-y: auto;
+  box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: #4b4554 transparent;
+}
+
+.gum-attack-editor .attack-editor-section { padding: 0; border: 0; }
+.gum-attack-editor .attack-editor-section + .attack-editor-section {
+  margin-top: 18px;
+}
+
+.gum-attack-editor h3,
+.gum-attack-editor h4 {
+  margin: 0 0 12px;
+  padding: 0 0 9px;
+  border: 0;
+  color: var(--attack-text);
+  font: 500 12px "Roboto", sans-serif;
+}
+.gum-attack-editor h3 { border-bottom: 1px solid var(--attack-border); }
+.gum-attack-editor h4 { padding: 0; }
+
+.gum-attack-editor label {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  color: var(--attack-muted);
+  font: 400 12px "Roboto", sans-serif;
+  line-height: 1.3;
+}
+
+.gum-attack-editor input[type="text"],
+.gum-attack-editor input[type="number"],
+.gum-attack-editor textarea,
+.gum-attack-editor select {
+  width: 100%;
+  height: 32px;
+  min-height: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 5px 9px;
+  border: 1px solid var(--attack-border);
+  border-radius: 4px;
+  background: var(--attack-input);
+  box-shadow: none;
+  color: var(--attack-text);
+  font: 400 13px/20px "Roboto", sans-serif;
+  text-align: left;
+}
+
+.gum-attack-editor textarea { min-height: 32px; max-height: 112px; resize: vertical; overflow-y: auto; }
+.gum-attack-editor select { color-scheme: dark; }
+.gum-attack-editor select option,
+.gum-attack-editor select optgroup {
+  background: var(--attack-input);
+  color: var(--attack-text);
+  font: inherit;
+}
+.gum-attack-editor input[type="number"] { text-align: center; }
+.gum-attack-editor input::placeholder,
+.gum-attack-editor textarea::placeholder { color: var(--attack-muted); opacity: .75; }
+.gum-attack-editor input:focus,
+.gum-attack-editor textarea:focus,
+.gum-attack-editor select:focus { color: var(--attack-text); border-color: var(--attack-accent); outline: 1px solid var(--attack-accent); outline-offset: -1px; box-shadow: none; }
+.gum-attack-editor button:focus-visible { outline: 1px solid var(--attack-accent); outline-offset: 2px; }
+.gum-attack-editor input[type="checkbox"] { width: 13px; height: 13px; min-height: 0; margin: 0; accent-color: var(--attack-accent); }
+.gum-attack-editor .attack-editor-identity { display: grid; gap: 9px; }
+.gum-attack-editor .attack-editor-statistics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.gum-attack-editor .attack-editor-statistics.is-ranged { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.gum-attack-editor .attack-editor-ranged-statistics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 14px; margin-top: 16px; }
+.gum-attack-editor .attack-editor-statistics label,
+.gum-attack-editor .attack-editor-ranged-statistics label { grid-template-columns: minmax(0, 1fr); text-align: center; gap: 6px; }
+.gum-attack-editor .attack-editor-statistics input,
+.gum-attack-editor .attack-editor-ranged-statistics input { text-align: center; }
+
+.gum-attack-editor .attack-editor-defense {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) 62px;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 9px;
+}
+
+.gum-attack-editor .attack-editor-defense-name { color: var(--attack-muted); font-size: 12px; }
+.gum-attack-editor .attack-editor-defense small { grid-column: 2 / -1; color: var(--attack-muted); font-size: 12px; }
+.gum-attack-editor .attack-editor-defense-value { display: block; }
+.gum-attack-editor .attack-editor-defense-value > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.gum-attack-editor .attack-editor-defense-value input { font-variant-numeric: tabular-nums; text-align: center; }
+.gum-attack-editor summary { display: flex; align-items: baseline; gap: 12px; padding: 4px 0; color: var(--attack-text); font-size: 12px; font-weight: 500; cursor: pointer; list-style: none; }
+.gum-attack-editor summary::-webkit-details-marker { display: none; }
+.gum-attack-editor summary::before { content: "›"; width: 10px; flex-shrink: 0; font-size: 16px; color: var(--attack-muted); }
+.gum-attack-editor details[open] summary::before { content: "⌄"; }
+.gum-attack-editor summary > span:first-of-type { flex-shrink: 0; }
+.gum-attack-editor .attack-editor-damage-summary {
+  margin-left: auto;
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+  color: var(--attack-accent);
+  font: 400 12px/1.5 ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+.gum-attack-editor .attack-editor-damage-summary.is-empty {
+  color: var(--attack-muted);
+  font-family: inherit;
+}
+.gum-attack-editor .attack-editor-damage + .attack-editor-damage { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--attack-divider); }
+.gum-attack-editor .attack-editor-damage-fields { display: grid; gap: 9px; padding-top: 16px; }
+.gum-attack-editor [data-attack-field$="formula"] { font-family: ui-monospace, monospace; font-size: 12px; }
+.gum-attack-editor .attack-editor-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: end; }
+.gum-attack-editor .attack-editor-grid label { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+.gum-attack-editor .attack-editor-effect-heading,
+.gum-attack-editor .attack-editor-effect-identity { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 16px 0 10px; }
+.gum-attack-editor .attack-editor-effect-heading h4 { margin: 0; }
+.gum-attack-editor .attack-editor-effect { padding: 0 0 12px; border-top: 1px solid var(--attack-divider); }
+.gum-attack-editor .attack-editor-effect-identity strong { color: var(--attack-text); font-size: 12px; font-weight: 500; }
+.gum-attack-editor .attack-editor-effect-identity > div { display: flex; gap: 6px; }
+.gum-attack-editor .attack-editor-add-effect,
+.gum-attack-editor .attack-editor-effect-identity button { width: auto; min-height: 0; height: 27px; margin: 0; padding: 0 8px; border: 1px solid var(--attack-border); border-radius: 4px; background: transparent; box-shadow: none; color: var(--attack-muted); font-size: 11px; line-height: 25px; }
+.gum-attack-editor .attack-editor-effect-identity button { width: 27px; padding: 0; }
+.gum-attack-editor .attack-editor-add-effect:hover,
+.gum-attack-editor .attack-editor-effect-identity button:hover { border-color: #655a70; color: var(--attack-text); }
+.gum-attack-editor .attack-editor-preview-panel { min-height: 0; padding: 7px 18px; border-bottom: 1px solid var(--attack-divider); background: #201d25; color: #c4b8d0; font-size: 11px; line-height: 1.5; }
+.gum-attack-editor .attack-editor-preview-panel small { display: block; color: var(--attack-muted); font-size: 10px; }
+.gum-attack-editor .attack-editor-preview-panel small:empty { display: none; }
+
+.window-app.gum-attack-editor .dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  gap: 8px;
+  min-height: 48px;
+  max-height: none;
+  margin: 0;
+  padding: 10px 18px;
+  border-top: 1px solid var(--attack-divider);
+  background: var(--attack-bg);
+}
+
+.window-app.gum-attack-editor .dialog-buttons button {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 84px;
+  min-height: 0;
+  height: 32px;
+  margin: 0;
+  padding: 0 14px;
+  border: 1px solid var(--attack-border);
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--attack-muted);
+  font: 400 12px "Roboto", sans-serif;
+  line-height: 27px;
+}
+
+.window-app.gum-attack-editor .dialog-buttons button[data-button="save"],
+.window-app.gum-attack-editor .dialog-buttons button[data-button="select"] { border-color: var(--attack-accent); background: var(--attack-accent); color: #242126; font-weight: 500; }
+.window-app.gum-attack-editor .dialog-buttons button:hover { border-color: #7e6d8e; color: var(--attack-text); }
+.window-app.gum-attack-editor .dialog-buttons button[data-button="save"]:hover,
+.window-app.gum-attack-editor .dialog-buttons button[data-button="select"]:hover { filter: brightness(1.08); color: #242126; }
+.gum-attack-editor .attack-editor-skill > label { align-items: start; }
+.gum-attack-editor .attack-editor-skill > label > span { padding-top: 7px; }
+.gum-attack-editor .attack-editor-skill-tools { display: flex; justify-content: flex-end; margin-top: 7px; }
+.gum-attack-skill-dialog .attack-skill-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 18px;
+  box-sizing: border-box;
+}
+.gum-attack-skill-dialog .attack-editor-skill-query { flex: 0 0 32px; }
+.window-app.gum-attack-skill-dialog .dialog-buttons { flex-wrap: wrap; }
+.window-app.gum-attack-skill-dialog .dialog-buttons button { height: auto; min-height: 32px; padding: 5px 10px; line-height: 1.4; }
+.gum-attack-skill-dialog .attack-skill-picker-results {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.gum-attack-skill-dialog .attack-skill-picker-option {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--attack-border);
+  border-radius: 4px;
+  background: var(--attack-input);
+  color: var(--attack-text);
+  cursor: pointer;
+}
+.gum-attack-skill-dialog .attack-skill-picker-option:has(input:checked) { border-color: var(--attack-accent); background: #3c3325; }
+.gum-attack-skill-dialog .attack-skill-picker-option span { overflow-wrap: anywhere; }
+.gum-attack-skill-dialog .attack-skill-picker-option small { color: var(--attack-muted); font-variant-numeric: tabular-nums; }
+.gum-attack-skill-dialog .attack-skill-picker-option input { width: 14px; height: 14px; margin: 0; accent-color: var(--attack-accent); }
+.gum-attack-editor .attack-editor-properties { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; align-items: center; margin-top: 16px; }
+.gum-attack-editor .attack-editor-properties > span { color: var(--attack-muted); font-size: 12px; }
+.gum-attack-editor .attack-editor-flags { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.gum-attack-editor .attack-editor-flags button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 32px;
+  margin: 0;
+  padding: 5px 6px;
+  border: 1px solid var(--attack-border);
+  border-radius: 5px;
+  background: var(--attack-input);
+  box-shadow: none;
+  color: var(--attack-muted);
+  font: 400 12px/1.4 "Roboto", sans-serif;
+}
+.gum-attack-editor .attack-editor-flags button::before { content: "✓"; width: 12px; visibility: hidden; }
+.gum-attack-editor .attack-editor-flags button[aria-pressed="true"] { background: #3c3325; border-color: var(--attack-accent); color: var(--attack-text); }
+.gum-attack-editor .attack-editor-flags button[aria-pressed="true"]::before { visibility: visible; color: var(--attack-accent); }
+.gum-attack-editor .attack-editor-hint { margin: 8px 0 0; color: var(--attack-muted); font-size: 12px; }
+.gum-attack-editor .attack-editor-tags-field { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; padding: 6px; border: 1px solid var(--attack-border); border-radius: 4px; background: var(--attack-input); }
+.gum-attack-editor .attack-editor-tags { display: contents; }
+.gum-attack-editor .attack-editor-tags-field .attack-editor-tag-input { flex: 1 1 100px; width: 100px; height: 25px; padding: 2px 4px; border: 0; background: transparent; }
+.gum-attack-editor .attack-editor-tag { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 6px; border: 1px solid var(--attack-border); border-radius: 4px; overflow-wrap: anywhere; color: var(--attack-text); font-size: 12px; }
+.gum-attack-editor .attack-editor-tag button { width: auto; margin: 0; padding: 0 2px; border: 0; background: transparent; box-shadow: none; color: var(--attack-muted); line-height: 18px; }
+.gum-attack-editor .attack-editor-effect-heading > div { display: flex; gap: 6px; }
+.gum-attack-editor .attack-editor-effect-uuid { margin-bottom: 12px; }
+.gum-attack-editor .attack-editor-search-skill,
+.gum-attack-editor .attack-editor-browse-effects {
+  width: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--attack-border);
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--attack-text);
+  font: 400 12px/1.4 "Roboto", sans-serif;
+}
+.gum-attack-editor button:disabled { opacity: .5; cursor: default; }
+.gum-attack-editor .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.gum-attack-editor [hidden] { display: none !important; }
+
+@container (max-width: 370px) {
+  .gum-attack-editor label { grid-template-columns: 84px minmax(0, 1fr); gap: 8px; }
+  .gum-attack-editor .attack-editor-statistics label,
+  .gum-attack-editor .attack-editor-ranged-statistics label,
+  .gum-attack-editor .attack-editor-grid label { grid-template-columns: minmax(0, 1fr); }
+  .gum-attack-editor .attack-editor-ranged-statistics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gum-attack-editor .attack-editor-grid { grid-template-columns: minmax(0, 1fr); }
+  .gum-attack-editor .attack-editor-defense { grid-template-columns: 66px minmax(0, 1fr) 50px; gap: 4px 6px; }
+  .gum-attack-editor summary { flex-wrap: wrap; }
+  .gum-attack-editor .attack-editor-damage-summary { flex-basis: 100%; margin-left: 18px; text-align: left; }
+  .gum-attack-editor .attack-editor-properties { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+}

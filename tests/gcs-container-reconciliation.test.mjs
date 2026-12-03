@@ -78,8 +78,8 @@ test("substitui modos de ataque importados em vez de acumulá-los", () => {
 
   const [update] = result.updates;
   assert.equal(update._id, "existing-sword");
-  assert.deepEqual(update.system.melee_attacks, incoming.system.melee_attacks);
+  assert.deepEqual(update.system.melee_attacks, { "old-slash": incoming.system.melee_attacks["new-slash"] });
   assert.deepEqual(update.system.ranged_attacks, {});
-  assert.equal(update["system.melee_attacks.-=old-slash"], null);
+  assert.equal(update["system.melee_attacks.-=old-slash"], undefined);
   assert.equal(update["system.ranged_attacks.-=old-throw"], null);
 });

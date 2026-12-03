@@ -4,6 +4,30 @@ Todas as mudanças relevantes deste projeto serão documentadas neste arquivo.
 
 O formato segue uma adaptação de [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e usa [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.6.35-beta] - 2026-12-03
+
+### Added
+
+- Editor de modos de uso com abas Geral, Dano e Efeitos, campos compactos, características agrupadas e controles específicos para ataques corpo a corpo e à distância.
+- Busca de perícias em diálogo próprio para equipamentos vinculados a personagens, com ações para adicionar às referências ou substituir o conteúdo e preservação de modificadores e expressões de maior ou menor NH.
+- Resumos de dano atualizados durante a edição, visíveis nos títulos dos blocos recolhidos, e grupos de ataque editáveis como tags para automações.
+- Entrada explícita de UUID para efeitos ao causar dano, com validação do Item Efeito e acesso ao navegador de efeitos.
+
+### Changed
+
+- Aparar e Bloqueio oferecem modos explícitos de defesa calculada pelo NH, valor fixo, indisponível e preservação de valores importados do GCS.
+- Esgrima e Desbalanceado usam controles de seleção independentes e equilibrados na seção de defesas ativas.
+- Equipamentos avulsos indicam defesas calculadas com uma ampulheta e tooltip. O editor mantém as fórmulas de dano simbólicas e oferece prévia ao editar um equipamento de personagem.
+- A edição usa os valores-base do equipamento e compartilha a resolução das defesas com a ficha e o Escudo do Mestre.
+
+### Fixed
+
+- A troca entre defesa fixa e calculada atualiza imediatamente o campo e conserva os valores independentes de ajuste e defesa fixa.
+- Defesas indisponíveis permanecem indisponíveis na ficha e no Escudo do Mestre.
+- Reimportações GCS reconciliam IDs dos modos e preservam vínculos de efeitos, munições, grupos e configurações locais de defesa quando há correspondência segura, com indicação de modos removidos ou ambíguos.
+- Grupos antigos armazenados como tags e defesas importadas sem valor calculado disponível preservam sua configuração.
+- Campos e botões permanecem acessíveis ao redimensionar o diálogo, com contraste corrigido nos menus de defesa.
+
 ## [1.6.34-beta] - 2026-11-30
 
 ### Added

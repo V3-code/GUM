@@ -2,27 +2,25 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const itemSheetSource = readFileSync(new URL("../module/item/gurps-item-sheet.js", import.meta.url), "utf8");
-const itemSheetStyles = readFileSync(new URL("../styles/item-sheet.css", import.meta.url), "utf8");
+const template = readFileSync(new URL("../templates/apps/attack-editor.hbs", import.meta.url), "utf8");
+const editor = readFileSync(new URL("../module/apps/attack-editor.js", import.meta.url), "utf8");
+const styles = readFileSync(new URL("../styles/attack-editor.css", import.meta.url), "utf8");
 
-test("attack damage editor defines one grid column for every heading", () => {
-  const rule = itemSheetStyles.match(/\.attack-editor-dialog \.attack-damage-table\s*\{[^}]+}/)?.[0] ?? "";
-  const columns = rule.match(/grid-template-columns:\s*([^;]+);/)?.[1] ?? "";
-
-  assert.equal((columns.match(/minmax\(/g) ?? []).length, 6);
+test("damage groups open the primary damage initially and retain configured summaries", () => {
+  assert.ok(template.includes('details class="attack-editor-damage"'));
+  assert.ok(template.includes('or primary open'));
+  assert.ok(editor.indexOf('field("armor_divisor"') < editor.indexOf('field("damage_scaling"'));
+  assert.ok(editor.includes('prefix: "follow_up_damage."'));
+  assert.ok(editor.includes('prefix: "fragmentation_damage."'));
+  assert.ok(template.includes('class="attack-editor-damage-summary"'));
 });
 
-test("attack damage editor keeps divisor before scaling in every row", () => {
-  const editor = itemSheetSource.slice(
-    itemSheetSource.indexOf('<div class="attack-damage-table">'),
-    itemSheetSource.indexOf("const meleeFields"),
-  );
-
-  assert.match(editor, /Fórmula[\s\S]+Tipo[\s\S]+Natureza[\s\S]+Div\.[\s\S]+Escala/);
-  for (const prefix of ["", "follow_up_damage.", "fragmentation_damage."]) {
-    const nature = editor.indexOf(`${prefix}nature`);
-    const divisor = editor.indexOf(`${prefix}armor_divisor`);
-    const scaling = editor.indexOf(`${prefix}scaling`);
-    assert.ok(nature >= 0 && nature < divisor && divisor < scaling, `unexpected ${prefix || "primary."} field order`);
-  }
+test("attack editor keeps actions outside its scroll area and adapts field widths", () => {
+  assert.ok(styles.includes('grid-template-rows: minmax(0, 1fr) auto;'));
+  assert.match(styles, /\.attack-editor-tab-panel\s*\{[^}]*height: 100%;[^}]*overflow-y: auto;/);
+  assert.ok(styles.includes('overflow-y: auto;'));
+  assert.ok(styles.includes('@container (max-width: 370px)'));
+  assert.ok(template.includes('role="tablist"'));
+  assert.ok(template.includes('data-attack-panel="damage" hidden'));
+  assert.ok(template.includes('aria-live="polite"'));
 });

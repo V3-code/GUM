@@ -27,6 +27,32 @@ function parseModifier(referenceText) {
   return { reference: match[1].trim(), modifier: Number(match[2]) };
 }
 
+/** Add a picker choice while retaining the existing alternatives and their modifiers. */
+export function appendRollReference(rawReference, skillName) {
+  const original = String(rawReference ?? "");
+  const source = original.trim();
+  const selected = String(skillName ?? "").trim();
+  if (!selected) return original;
+  if (!source) return selected;
+
+  const expression = source.match(/^(maior|menor|max|min)\s*\((.*)\)$/i);
+  const references = splitTopLevel(expression ? expression[2] : source);
+  const selectedSkill = parseSkillReference(selected);
+  const alreadyIncluded = references.some(reference => {
+    const existingSkill = parseSkillReference(parseModifier(reference).reference);
+    return normalizeSkillText(existingSkill.name) === normalizeSkillText(selectedSkill.name)
+      && normalizeSkillText(existingSkill.specialization) === normalizeSkillText(selectedSkill.specialization);
+  });
+  if (alreadyIncluded) return original;
+
+  if (expression) {
+    const closingIndex = original.lastIndexOf(")");
+    const separator = references.length ? ", " : "";
+    return original.slice(0, closingIndex) + separator + selected + original.slice(closingIndex);
+  }
+  return source + ", " + selected;
+}
+
 function parseSkillReference(reference) {
   const match = String(reference ?? "").trim().match(/^(.*?)\s*\((.*)\)\s*$/);
   if (!match) return { name: String(reference ?? "").trim(), specialization: "" };

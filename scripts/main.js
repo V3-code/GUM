@@ -1,3 +1,4 @@
+import { resolveAttackDefense } from "../module/utils/attack-defense.mjs";
 import { calculateItemTraitCost } from "../module/utils/trait-cost.mjs";
 // ================================================================== //
 //  1. IMPORTAÇÕES 
@@ -1327,67 +1328,38 @@ this.system.encumbrance.segment_labels = this.system.encumbrance.level_data.map(
                         attack.effective_damage_formula = attack.effective_damage.main.formula;
                         const combatModifierEntries = _collectCombatModifierEntries(this, i, attack, "melee");
 
-const splitDefenseValue = (value) => {
-                            const raw = String(value ?? "").trim();
-                            if (!raw) return null;
-                            const match = raw.match(/^([+-]?\d+)(.*)$/);
-                            if (!match) return null;
-                            return { number: Number(match[1]), suffix: match[2] || "" };
-                        };
-
-                        const addBonusesToDefenseValue = (value, bonuses) => {
-                            const parsed = splitDefenseValue(value);
-                            if (!parsed || !Number.isFinite(parsed.number)) return null;
-                            const bonus = (Number(bonuses?.passive) || 0) + (Number(bonuses?.temp) || 0);
-                            return `${parsed.number + bonus}${parsed.suffix}`;
-                        };
-
-                        const calculateFinalDefense = (rawDefense, defenseType, useDefault = false, importedFinalDefense = null) => {
+                        const calculateFinalDefense = (defenseType) => {
                             const defenseNhBonuses = collectNhBonusesForDefense(i, attack, "melee", defenseType);
                             const ownerDefenseBonus = equipmentAttributeBonus(activeEquipmentOwnerModifiers, defenseType);
-                            const featureDefenseBonus = Number(defenseType === "parry" ? attack.parry_bonus : attack.block_bonus) || 0;
-                            const shouldRecalculate = combatModifierEntries.some(({ entry }) => defenseType === "parry" ? entry.recalculate_parry : entry.recalculate_block);
-                            const importedParsed = splitDefenseValue(importedFinalDefense);
-                            if (importedParsed && !shouldRecalculate) {
-                                const finalImportedDefense = addBonusesToDefenseValue(importedFinalDefense, {
-                                    passive: (Number(defenseNhBonuses.passive) || 0) + ownerDefenseBonus + featureDefenseBonus,
-                                    temp: defenseNhBonuses.temp
-                                });
-                                return applyEquipmentDefenseBonus(finalImportedDefense, activeEquipmentDefenseBonus);
-                            }
-
-                            if (!useDefault && (rawDefense === "0" || rawDefense === "No")) return null;
-                            if (attackSkillNh === null) return null;
+                            const featureDefenseBonus = Number(attack[defenseType + "_bonus"]) || 0;
+                            const recalculates = entry => defenseType === "parry" ? entry.recalculate_parry : entry.recalculate_block;
+                            const shouldRecalculate = combatModifierEntries.some(({ entry }) => recalculates(entry));
                             const rollOnlyAttackDelta = shouldRecalculate
                                 ? combatModifierEntries.reduce((total, { entry, evaluationActor }) => {
-                                    const recalculatesDefense = defenseType === "parry" ? entry.recalculate_parry : entry.recalculate_block;
-                                    if (!recalculatesDefense || entry.attack_nh_display_mode === "include_in_nh") return total;
+                                    if (!recalculates(entry) || entry.attack_nh_display_mode === "include_in_nh") return total;
                                     return total + _evaluateCombatAttackValue(evaluationActor, entry, {
-                                        itemId: i.id,
-                                        itemName: i.name,
-                                        attackId: attack.id,
-                                        attackType: "melee",
-                                        defenseType,
-                                        type: "defense"
+                                        itemId: i.id, itemName: i.name, attackId: attack.id,
+                                        attackType: "melee", defenseType, type: "defense"
                                     });
                                 }, 0)
                                 : 0;
-                            const effectiveDefenseNh = shouldRecalculate ? attack.final_nh + rollOnlyAttackDelta : attackSkillNh;
-                            const defenseBase = Math.floor(effectiveDefenseNh / 2) + 3;
-                            const parsedDefense = splitDefenseValue(rawDefense);
-                            const defenseMod = useDefault ? 0 : (parsedDefense?.number ?? (Number(rawDefense) || 0));
-                            const baseValue = (defenseMod > 5 ? defenseMod : defenseBase + defenseMod) + featureDefenseBonus + ownerDefenseBonus;
-                            const suffix = !useDefault && parsedDefense?.suffix ? parsedDefense.suffix : "";
-                            return applyEquipmentDefenseBonus(`${baseValue + defenseNhBonuses.passive + defenseNhBonuses.temp}${suffix}`, activeEquipmentDefenseBonus);
+                            const effectiveDefenseNh = shouldRecalculate && attack.final_nh !== null
+                                ? attack.final_nh + rollOnlyAttackDelta : attackSkillNh;
+                            const bonus = featureDefenseBonus + ownerDefenseBonus
+                                + (Number(defenseNhBonuses.passive) || 0) + (Number(defenseNhBonuses.temp) || 0);
+                            const defense = resolveAttackDefense(attack, defenseType, {
+                                nh: effectiveDefenseNh, bonus, recalculateImported: shouldRecalculate
+                            });
+                            return defense === null ? null : applyEquipmentDefenseBonus(defense, activeEquipmentDefenseBonus);
                         };
 
                         // Aparar (Parry) - modificadores de rolagem podem afetar o grupo/modo também como defesa.
-                        const finalParry = calculateFinalDefense(attack.parry, "parry", attack.parry_default === true, attack.gcs_calculated_parry);
-                        if (finalParry !== null) attack.final_parry = finalParry;
+                        const finalParry = calculateFinalDefense("parry");
+                        attack.final_parry = finalParry;
 
                         // Bloqueio (Block) - modificadores de rolagem podem afetar o grupo/modo também como defesa.
-                        const finalBlock = calculateFinalDefense(attack.block, "block", attack.block_default === true, attack.gcs_calculated_block);
-                        if (finalBlock !== null) attack.final_block = finalBlock;
+                        const finalBlock = calculateFinalDefense("block");
+                        attack.final_block = finalBlock;
                     }
                 }
                 if (i.system.ranged_attacks) {

@@ -1,0 +1,12 @@
+<div class="attack-editor-effect" data-effect-id="{{id}}">
+  <div class="attack-editor-effect-identity"><strong>{{name}}</strong><div>
+    <button type="button" class="attack-editor-open-effect" title="{{localize 'GUM.AttackEditor.openEffect'}}" aria-label="{{localize 'GUM.AttackEditor.openEffect'}}"><i class="fas fa-external-link-alt" aria-hidden="true"></i></button>
+    <button type="button" class="attack-editor-remove-effect" title="{{localize 'GUM.AttackEditor.removeEffect'}}" aria-label="{{localize 'GUM.AttackEditor.removeEffect'}}"><i class="fas fa-trash" aria-hidden="true"></i></button>
+  </div></div>
+  <label class="attack-editor-effect-uuid">{{localize "GUM.AttackEditor.effectUuid"}}<input type="text" data-effect-field="effectUuid" value="{{effectUuid}}" placeholder="Item.… / Compendium.…" required></label>
+  <div class="attack-editor-grid">
+    <label>{{localize "GUM.AttackEditor.minInjury"}}<input type="number" data-effect-field="minInjury" min="0" step="1" value="{{#if minInjury}}{{minInjury}}{{else}}0{{/if}}"></label>
+    <label>{{localize "GUM.AttackEditor.chance"}}<input type="number" data-effect-field="activationChance" min="0" max="100" step="1" value="{{activationChance}}"></label>
+    <label>{{localize "GUM.AttackEditor.requiredDamageType"}}<input type="text" data-effect-field="requiredDamageType" value="{{requiredDamageType}}"></label>
+  </div>
+</div>

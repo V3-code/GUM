@@ -223,7 +223,7 @@ test("created attack editor exposes specialized melee and ranged statistics", ()
   }
   assert.match(template, /attack\.parry_default/);
   assert.match(template, /attack\.block_default/);
-  assert.match(template, /GUM\.EquipmentModifier\.Fields\.CalculateFromNH/);
+  assert.match(template, /GUM\.Equipment\.Attacks\.DefaultDefenseHint/);
   assert.match(itemSheet, /numeric_equipment_value/);
   assert.match(itemSheet, /numeric_attack_value/);
 });
@@ -257,7 +257,7 @@ test("equipment attack cards identify modes changed by resolved features", () =>
   assert.match(template, /equipment-attack-resolution-tag/);
   assert.match(template, /equipment-created-attack-card/);
   assert.match(template, /GUM\.Equipment\.Attacks\.Block/);
-  assert.match(template, /GUM\.EquipmentModifier\.Fields\.CalculateFromNH/);
+  assert.match(template, /GUM\.Equipment\.Attacks\.DefaultDefenseHint/);
   assert.match(template, /GUM\.Equipment\.Attacks\.CreatedModes/);
   assert.match(template, /fa-wrench/);
 });

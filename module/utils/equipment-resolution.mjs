@@ -427,7 +427,7 @@ function featureAttackKey(modifierId, featureId) {
   return `eqpmod_${safe(modifierId)}_${safe(featureId)}`;
 }
 
-function defaultCreatedAttack(type, attack = {}) {
+export function createDefaultAttack(type, attack = {}) {
   const common = {
     mode: attack.mode || "Novo modo",
     skill_name: attack.skill_name || "",
@@ -435,15 +435,18 @@ function defaultCreatedAttack(type, attack = {}) {
     damage_formula: attack.damage_formula || (type === "melee" ? "GdB" : "GdP"),
     damage_type: attack.damage_type || (type === "melee" ? "cort" : "perf"),
     damage_nature: attack.damage_nature || "",
+    damage_scaling: attack.damage_scaling || "",
     armor_divisor: number(attack.armor_divisor, 1),
     min_strength: attack.min_strength ?? 0,
     groups: attack.groups || "",
+    parry_mode: attack.parry_mode || "",
+    block_mode: attack.block_mode || "",
     onDamageEffects: {},
     follow_up_damage: { formula: "", type: "", scaling: "", armor_divisor: 1, nature: "" },
     fragmentation_damage: { formula: "", type: "", scaling: "", armor_divisor: 1, nature: "" }
   };
   if (type === "melee") return { ...common, reach: attack.reach || "C", parry: attack.parry || "0", block: attack.block || "0", parry_default: attack.parry_default !== false, block_default: attack.block_default !== false, unbalanced: false, fencing: false };
-  return { ...common, accuracy: attack.accuracy || "0", range: attack.range || "100/1500", rof: attack.rof || "1", shots: attack.shots || "1", rcl: attack.rcl || "1", mag: attack.mag || "1", unbalanced: false, fencing: false };
+  return { ...common, accuracy: attack.accuracy || "0", range: attack.range || "100/1500", rof: attack.rof || "1", shots: attack.shots || "1(3i)", rcl: attack.rcl || "1", mag: attack.mag || "1", unbalanced: false, fencing: false };
 }
 
 function defaultAmmunition(ammunition = {}) {
@@ -671,7 +674,7 @@ function resolveFeatures(equipment, modifiers, warnings) {
         const type = feature.attackType === "ranged" ? "ranged" : "melee";
         const key = featureAttackKey(modifier.id, feature.id);
         const collection = type === "ranged" ? rangedAttacks : meleeAttacks;
-        collection[key] = { ...defaultCreatedAttack(type, feature.attack), id: key, source_modifier_id: modifier.id, source_feature_id: feature.id };
+        collection[key] = { ...createDefaultAttack(type, feature.attack), id: key, source_modifier_id: modifier.id, source_feature_id: feature.id };
         steps.push({ type: feature.type, sourceId: modifier.id, sourceName: modifier.name, featureId: feature.id, label: feature.label, attackType: type, attackId: key });
         continue;
       }
