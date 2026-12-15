@@ -554,7 +554,8 @@
       "trigger",
       "eqp_modifier",
       "gm_modifier",
-      "template"
+      "template",
+      "talent_tree"
     ],
     "templates": {
       "base": {
@@ -1113,6 +1114,13 @@
       "model_category": "generic",
       "sharedBudgets": [],
       "blocks": []
+    },
+    "talent_tree": {
+      "templates": ["base"],
+      "mode": "points",
+      "selfEnroll": false,
+      "tiers": [],
+      "nodes": []
     },
     "trigger": {
       "templates": [

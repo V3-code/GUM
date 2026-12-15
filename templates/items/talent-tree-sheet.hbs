@@ -1,0 +1,33 @@
+<form class="talent-editor" autocomplete="off">
+  <header class="talent-editor-header">
+    <label>{{localize "GUM.Talents.Name"}} <input name="name" value="{{name}}" {{#unless canEdit}}disabled{{/unless}}></label>
+    <label>{{localize "GUM.Talents.Mode"}} <select name="mode" {{#unless canEdit}}disabled{{/unless}}>{{selectOptions modes selected=system.mode}}</select></label>
+    <label><input type="checkbox" name="selfEnroll" {{checked system.selfEnroll}} {{#unless canEdit}}disabled{{/unless}}> {{localize "GUM.Talents.SelfEnroll"}}</label>
+  </header>
+  <div class="talent-editor-tiers">
+    {{#each tiers}}
+    <section class="talent-editor-tier" data-talent-drop="{{id}}">
+      <header>
+        <strong>{{localize "GUM.Talents.Tier" number=number}}</strong>
+        <label>{{localize "GUM.Talents.Threshold"}} <input name="threshold-{{id}}" type="number" min="0" step="1" value="{{threshold}}" {{#unless @root.canEdit}}disabled{{/unless}}></label>
+        {{#if @root.canEdit}}<button class="talent-icon-button" type="button" data-edit-talent="remove-tier" data-id="{{id}}" title="{{localize 'GUM.Talents.RemoveTier'}}" aria-label="{{localize 'GUM.Talents.RemoveTier'}}"><i class="fas fa-trash"></i></button>{{/if}}
+      </header>
+      {{#each nodes}}
+      <div class="talent-editor-node">
+        <img src="{{reward.img}}" alt="">
+        <span>{{reward.name}} <small data-cost="{{id}}">{{cost}}</small></span>
+        <label>{{localize "GUM.Talents.Level"}} <input class="talent-editor-level" name="level-{{id}}" type="number" step="any" value="{{level}}" placeholder="{{localize 'GUM.Talents.SourceLevel'}}" {{#unless @root.canEdit}}disabled{{/unless}}></label>
+        <label>{{localize "GUM.Talents.Prerequisite"}} <select name="requires-{{id}}" {{#unless @root.canEdit}}disabled{{/unless}}>{{selectOptions alternatives selected=requires blank="—"}}</select></label>
+        {{#if @root.canEdit}}
+          <select class="talent-tier-select" name="tier-{{id}}" aria-label="{{localize 'GUM.Talents.MoveTier'}}" title="{{localize 'GUM.Talents.MoveTier'}}">{{selectOptions @root.tierOptions selected=tierId}}</select>
+          {{#if sourceUuid}}<button class="talent-icon-button" type="button" data-edit-talent="refresh" data-id="{{id}}" title="{{localize 'GUM.Talents.RefreshReward'}}" aria-label="{{localize 'GUM.Talents.RefreshReward'}}"><i class="fas fa-rotate"></i></button>{{/if}}
+          <button class="talent-icon-button" type="button" data-edit-talent="remove-node" data-id="{{id}}" title="{{localize 'GUM.Talents.RemoveTalent'}}" aria-label="{{localize 'GUM.Talents.RemoveTalent'}}"><i class="fas fa-trash"></i></button>
+        {{/if}}
+      </div>
+      {{/each}}
+      {{#if @root.canEdit}}<div class="talent-drop-hint"><i class="fas fa-plus"></i> {{localize "GUM.Talents.DropHint"}}</div>{{/if}}
+    </section>
+    {{/each}}
+  </div>
+  {{#if canEdit}}<footer><button type="button" data-edit-talent="tier"><i class="fas fa-plus"></i> {{localize "GUM.Talents.AddTier"}}</button><button type="submit"><i class="fas fa-save"></i> {{localize "GUM.Talents.SaveTree"}}</button></footer>{{/if}}
+</form>

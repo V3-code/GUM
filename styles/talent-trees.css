@@ -1,0 +1,78 @@
+.gum-talents, .gum-talent-sheet {
+  --talent-ink: #eee7d5;
+  --talent-muted: #c3b89c;
+  --talent-brass: #bfa56b;
+  --talent-border: #5f5540;
+  --talent-panel: #211f19;
+  --talent-background: #181713;
+}
+
+.gum-talents .window-content, .gum-talent-sheet .window-content {
+  background: var(--talent-background);
+  color: var(--talent-ink);
+  overflow: hidden;
+}
+
+.talent-window, .talent-editor { display: flex; flex-direction: column; gap: 12px; height: 100%; min-height: 0; }
+.talent-window button, .talent-editor button { margin: 0; width: auto; color: inherit; background: var(--talent-panel); border: 1px solid var(--talent-border); }
+.talent-window button:hover:enabled, .talent-editor button:hover:enabled { border-color: var(--talent-brass); }
+.talent-window button:focus-visible, .talent-editor button:focus-visible { outline: 2px solid #eacb88; outline-offset: 2px; }
+.talent-window button:disabled { opacity: .45; }
+.talent-window input, .talent-editor input, .talent-editor select { background: #13120f; border: 1px solid var(--talent-border); color: var(--talent-ink); }
+.talent-navigation, .talent-heading, .talent-footer, .talent-gm-controls, .talent-editor footer, .talent-catalog header { display: flex; align-items: center; gap: 8px; }
+.talent-navigation nav { display: flex; gap: 4px; overflow-x: auto; flex: 1; padding: 3px; }
+.talent-navigation nav button { white-space: nowrap; }
+.talent-navigation button.active, .talent-footer button.talent-primary { background: #64502c; border-color: var(--talent-brass); }
+.talent-heading { border-block: 1px solid var(--talent-border); padding: 10px 4px; }
+.talent-heading > img { width: 42px; height: 42px; object-fit: cover; border: 1px solid var(--talent-border); border-radius: 5px; background: #29241a; }
+.talent-heading h2, .talent-catalog h2 { margin: 0; color: var(--talent-ink); border: 0; font-weight: 650; }
+.talent-heading dl { display: flex; gap: 14px; margin: 0 0 0 auto; text-align: center; }
+.talent-heading dt, .talent-heading > div > span, .talent-empty-tier { color: var(--talent-muted); font-size: .88em; }
+.talent-heading dd { margin: 3px 0 0; color: var(--talent-brass); font-size: 1.3em; font-weight: bold; }
+.talent-tree-scroll, .talent-editor-tiers { flex: 1; overflow: auto; min-height: 0; }
+.talent-board { position: relative; display: grid; padding: 5px 10px 12px; }
+.talent-tier { position: relative; display: grid; grid-template-columns: minmax(90px, 1fr) 4fr; min-height: 104px; align-items: center; border-bottom: 1px solid #353124; }
+.talent-tier:last-child { border: 0; }
+.talent-tier h3 { color: var(--talent-brass); margin: 0; border: 0; font-size: .95em; font-weight: 650; }
+.talent-tier-nodes { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px clamp(16px, 8%, 56px); padding: 12px 5px; }
+.talent-node { position: relative; width: 64px; height: 70px; }
+.talent-connections { position: absolute; inset: 0; pointer-events: none; }
+.talent-connections span { position: absolute; height: 2px; background: #8a7851; transform-origin: left; }
+.talent-window button.talent-node-icon { display: block; position: relative; width: 64px; height: 64px; padding: 3px; line-height: 1; border: 1px solid var(--talent-border); border-radius: 8px; background: #29251c; }
+.talent-node-icon img { display: block; width: 100%; height: 100%; object-fit: cover; border: 0; border-radius: 5px; }
+.talent-blocked img { opacity: .45; filter: grayscale(.7); }
+.talent-window .talent-acquired button.talent-node-icon { border-color: #8eae83; }
+.talent-window .talent-selected button.talent-node-icon { border: 2px solid #eacb88; }
+.talent-window .talent-blocked.talent-requested button.talent-node-icon { border: 2px dashed #df8c7c; }
+.talent-node-icon i, .talent-cost { position: absolute; background: #191812; border: 1px solid var(--talent-border); border-radius: 8px; padding: 2px 4px; }
+.talent-node-icon i { top: -5px; left: -5px; color: #e0c080; font-size: 10px; }
+.talent-acquired .talent-node-icon i { color: #b6d0a6; }
+.talent-cost { right: -4px; bottom: 2px; color: var(--talent-ink); font-size: 12px; pointer-events: none; }
+.talent-window button.talent-icon-button, .talent-editor button.talent-icon-button { padding: 2px 5px; line-height: 1.4; border-radius: 5px; }
+.talent-details { position: absolute; left: -8px; bottom: 0; }
+.talent-manage-node { position: absolute; right: -10px; top: -8px; }
+.talent-footer { margin-top: auto; padding-top: 7px; border-top: 1px solid var(--talent-border); }
+.talent-footer [role="status"] { flex: 1; color: var(--talent-muted); }
+.talent-gm-controls { justify-content: flex-end; }
+.talent-gm-controls input { width: 65px; }
+.talent-catalog { display: flex; flex-direction: column; gap: 8px; padding: 4px; }
+.talent-catalog header { justify-content: space-between; }
+.talent-catalog > button { display: flex; align-items: center; gap: 10px; text-align: left; padding: 5px 9px; }
+.talent-catalog > button img { width: 35px; height: 35px; border: 0; }
+.talent-catalog > button span { flex: 1; }
+.talent-catalog small { color: var(--talent-muted); }
+.talent-empty, .talent-archived { padding: 8px; color: var(--talent-muted); }
+
+.talent-editor-header { display: grid; grid-template-columns: minmax(125px, 2fr) 1fr; align-items: end; gap: 8px; }
+.talent-editor-header label:last-child { grid-column: 1 / -1; }
+.talent-editor-header select, .talent-editor-node select { display: block; width: 100%; }
+.talent-editor-tier { margin: 0 0 10px; padding: 9px; border: 1px solid var(--talent-border); border-radius: 5px; background: var(--talent-panel); }
+.talent-editor-tier header { display: flex; align-items: center; gap: 8px; }
+.talent-editor-tier header strong { flex: 1; color: var(--talent-brass); }
+.talent-editor-tier header input { width: 66px; }
+.talent-editor-node { display: grid; grid-template-columns: 30px minmax(85px, 2fr) minmax(60px, .65fr) minmax(70px, 1fr) auto auto auto; align-items: end; gap: 7px; padding: 7px 0; }
+.talent-editor-node img { width: 30px; height: 30px; object-fit: cover; border: 0; }
+.talent-editor-node span { align-self: center; }
+.talent-editor-node small { color: var(--talent-brass); }
+.talent-drop-hint { border: 1px dashed var(--talent-border); color: var(--talent-muted); padding: 9px; text-align: center; margin-top: 5px; }
+.talent-editor footer { justify-content: flex-end; }

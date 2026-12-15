@@ -13,6 +13,7 @@ import "../scripts/journal-pdf.js";
 import { GurpsItemSheet } from "../module/item/gurps-item-sheet.js";
 import { MoneySourceSheet } from "../module/item/money-source-sheet.js";
 import { TemplateItemSheet } from "../module/item/template-item-sheet.js";
+import { TalentTreeSheet } from "../module/item/talent-tree-sheet.js";
 import { migrateLegacyStatusBindingSource, migrateRetiredBundledSources, registerSystemSettings, retireLegacyStatusBindingSources } from "../module/settings.js";
 import { GumPreviewDialog } from "../module/apps/preview-dialog.js";
 import DamageApplicationWindow from './apps/damage-application.js';
@@ -3483,6 +3484,10 @@ Hooks.once('init', async function() {
         label: game.i18n.localize("GUM.CompactSheet.Label")
     });
     ItemsCollection.registerSheet("gum", GurpsItemSheet, { makeDefault: true });
+    ItemsCollection.registerSheet("gum", TalentTreeSheet, {
+        types: ["talent_tree"],
+        makeDefault: true
+    });
     ItemsCollection.registerSheet("gum", MoneySourceSheet, {
         types: ["money_source"],
         makeDefault: true,

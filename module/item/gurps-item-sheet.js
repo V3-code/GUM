@@ -1,3 +1,4 @@
+import { calculateRelativeSkillPoints } from "../utils/relative-skill-points.mjs";
 import { openAttackEditor } from "../apps/attack-editor.js";
 import { attackDefenseConfiguration, presentAttackDefenses } from "../utils/attack-defense.mjs";
 import { createDefaultAttack } from "../utils/equipment-resolution.mjs";
@@ -2013,37 +2014,10 @@ try {
     }
 
  
-    _calculateSkillPoints(difficulty, relativeLevel) { 
-        const rl = parseInt(relativeLevel) || 0; 
-        const normalized = ({ 
-            "E": "F", "A": "M", "H": "D", "VH": "MD" 
-        })[difficulty] || difficulty; 
- 
- 
-        const tables = { 
-            "F": { 0: 1, 1: 2, 2: 4, 3: 8, 4: 12, 5: 16 }, 
-            "M": { "-1": 1, 0: 2, 1: 4, 2: 8, 3: 12, 4: 16, 5: 20 }, 
-            "D": { "-2": 1, "-1": 2, 0: 4, 1: 8, 2: 12, 3: 16, 4: 20, 5: 24 }, 
-            "MD": { "-3": 1, "-2": 2, "-1": 4, 0: 8, 1: 12, 2: 16, 3: 20, 4: 24, 5: 28 }, 
-            "TecM": {}, 
-            "TecD": {} 
-        }; 
- 
-        if (normalized === "TecM") return Math.max(0, rl * 1); 
-        if (normalized === "TecD") return rl > 0 ? rl + 1 : 0; 
- 
-        const table = tables[normalized] || tables["M"]; 
-        const keys = Object.keys(table).map(k => parseInt(k)); 
-        const minKey = Math.min(...keys); 
-        const maxKey = Math.max(...keys); 
- 
-        if (rl < minKey) return 0; 
-        if (rl in table) return table[rl]; 
- 
-        const base = table[maxKey]; 
-        return base + (rl - maxKey) * 4; 
-    } 
- 
+    _calculateSkillPoints(difficulty, relativeLevel) {
+        return calculateRelativeSkillPoints(difficulty, relativeLevel);
+    }
+
     async _onAutoCalcPoints(event) { 
         const formData = new FormDataExtended(this.form).object; 
         const autoPoints = formData["system.auto_points"] || false; 

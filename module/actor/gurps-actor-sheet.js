@@ -6,6 +6,7 @@ import { GurpsDamageRollPrompt } from "../apps/damage-roll-prompt.js";
 import { normalizeGurpsDamageExpression } from "../utils/damage-normalization.js";
 import { getBodyLocationDefinition, getBodyProfile, getBodyProfileLocationKeys, listBodyLocations, listBodyProfiles, localizeBodyGroupLabel, localizeBodyLocationLabel, localizeBodyProfileLabel } from "../config/body-profiles.js";
 import { TemplateBrowser } from "../apps/template-browser.js";
+import { TalentTreeWindow } from "../apps/talent-tree-window.js";
 import { templateEntryDisplayName } from "../utils/template-entry-display.mjs";
 import { GumPreviewDialog } from "../apps/preview-dialog.js";
 import { showTemplateEntryPreview } from "../apps/template-entry-preview.js";
@@ -107,6 +108,14 @@ const TextEditorImpl = foundry?.applications?.ux?.TextEditor?.implementation ?? 
 
 _getHeaderButtons() {
     const buttons = super._getHeaderButtons();
+    if (this.actor.type === "character" && (game.user.isGM || this.actor.isOwner)) {
+        buttons.unshift({
+            label: game.i18n.localize("GUM.Talents.Title"),
+            class: "gum-open-talents",
+            icon: "fas fa-sitemap",
+            onclick: () => (this._talentTreeWindow ??= new TalentTreeWindow(this.actor)).render(true)
+        });
+    }
     if (canUserImportIntoActor(game.user, this.actor)) {
         buttons.unshift({
             label: "Importar GCS",
