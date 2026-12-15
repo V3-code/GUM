@@ -5,6 +5,7 @@ import {
   listTalentTrees, purchaseTalents, revokeTalent, talentEnrollments, talentPurchaseSignature
 } from "../services/talent-tree-service.mjs";
 import { createLeadershipTree } from "../services/talent-tree-example.mjs";
+import { drawTalentConnections, layoutTalentTier } from "./talent-tree-graph.mjs";
 
 const t = (key, data) => data ? game.i18n.format(`GUM.Talents.${key}`, data) : game.i18n.localize(`GUM.Talents.${key}`);
 const escape = value => foundry.utils.escapeHTML(String(value ?? ""));
@@ -15,14 +16,15 @@ export class TalentTreeWindow extends Application {
     super();
     this.actor = actor;
     this.drafts = new Map();
+    this.inspectedTalents = new Map();
   }
 
   static get defaultOptions() {
     return foundry.utils.mergeObject(super.defaultOptions, {
       classes: ["gum", "gum-talents"],
       template: "systems/gum/templates/apps/talent-trees.hbs",
-      width: 680,
-      height: 660,
+      width: 880,
+      height: 720,
       resizable: true,
       scrollY: [".talent-tree-scroll"]
     });
@@ -50,28 +52,56 @@ export class TalentTreeWindow extends Application {
     const names = new Map(tree.system.nodes.map(node => [node.id, node.reward.name]));
     const quantity = tree.system.mode === "quantity";
     const units = t(quantity ? "Quantity" : "Points");
-    const tiers = tree.system.tiers.map(tier => ({
-      label: tier.threshold ? t(quantity ? "ThresholdQuantity" : "ThresholdPoints", { amount: tier.threshold }) : t("StartingTier"),
-      nodes: tree.system.nodes.filter(node => node.tierId === tier.id).map(node => {
-        const status = plan.status.get(node.id);
-        const reason = this.#reason(status, units, names);
-        const requirements = talentPrerequisiteIds(node);
-        const level = status.state === "acquired" ? status.level : node.level ?? talentRewardLevel(node.reward);
-        const canLink = game.user.isGM && status.state !== "acquired" && this.actor.items.some(item => item.type === node.reward.type);
-        const requested = ids.includes(node.id);
-        const points = quantity ? status.points : status.cost;
-        return { id: node.id, name: node.reward.name, img: node.reward.img, state: status.state, requested, canLink,
-          price: points == null ? null : t("PointBadge", { points }), dependencies: JSON.stringify(requirements),
-          acquired: status.state === "acquired", stateIcon: stateIcons[status.state],
-          tooltip: [node.reward.name, level != null && level !== "" ? `${t("Level")} ${level}` : null,
-            status.cost == null ? null : `${status.cost} ${units}`, reason || t(`State.${status.state}`),
-            quantity && points != null ? t("ItemCost", { points }) : null,
-            requirements.length && !status.missing ? this.#requires(requirements, names) : null].filter(Boolean).join("\n") };
-      })
-    }));
+    const tiers = tree.system.tiers.map((tier, index) => {
+      const nodes = tree.system.nodes.filter(node => node.tierId === tier.id);
+      const { connections, laneCount } = layoutTalentTier(nodes);
+      return {
+        label: t("Tier", { number: index + 1 }), index,
+        threshold: tier.threshold ? t(quantity ? "ThresholdQuantity" : "ThresholdPoints", { amount: tier.threshold }) : t("StartingTier"),
+        laneSpace: laneCount * 9,
+        nodes: nodes.map(node => {
+          const status = plan.status.get(node.id);
+          const reason = this.#reason(status, units, names);
+          const level = status.state === "acquired" ? status.level : node.level ?? talentRewardLevel(node.reward);
+          const canLink = game.user.isGM && status.state !== "acquired" && this.actor.items.some(item => item.type === node.reward.type);
+          const requested = ids.includes(node.id);
+          const points = quantity ? status.points : status.cost;
+          const requirements = talentPrerequisiteIds(node);
+          const stateLabel = t(`State.${status.state}`);
+          const levelLabel = level != null && level !== "" ? `${t("Level")} ${level}` : null;
+          return { id: node.id, name: node.reward.name, img: node.reward.img, tierId: tier.id,
+            state: status.state, requested, canLink, requirements, reason, levelLabel, stateLabel,
+            price: points == null ? null : t("PointBadge", { points }), connections: JSON.stringify(connections.get(node.id)),
+            acquired: status.state === "acquired", stateIcon: stateIcons[status.state],
+            tooltip: [node.reward.name, levelLabel, status.cost == null ? null : `${status.cost} ${units}`,
+              reason || stateLabel, quantity && points != null ? t("ItemCost", { points }) : null,
+              requirements.length && !status.missing ? this.#requires(requirements, names) : null].filter(Boolean).join("\n") };
+        })
+      };
+    });
+    const nodes = tiers.flatMap(tier => tier.nodes);
+    const byId = new Map(nodes.map(node => [node.id, node]));
+    const dependents = new Map(nodes.map(node => [node.id, []]));
+    for (const node of nodes) {
+      for (const required of node.requirements) dependents.get(required)?.push(node.id);
+    }
+    const active = this.inspectedTalents.get(tree.uuid);
+    const inspectedId = byId.has(active) ? active : nodes[0]?.id;
+    if (inspectedId) this.inspectedTalents.set(tree.uuid, inspectedId);
+    const relationships = nodes.map(node => {
+      const describe = id => {
+        const linked = byId.get(id);
+        return { id, name: linked?.name ?? id, known: Boolean(linked), sameTier: linked?.tierId === node.tierId };
+      };
+      const outgoing = dependents.get(node.id);
+      if (outgoing.length) node.tooltip += `\n${t("RequiredByList", { names: this.#formatNames(outgoing, names) })}`;
+      return { ...node, inspected: node.id === inspectedId, prerequisites: node.requirements.map(describe),
+        dependents: outgoing.map(describe) };
+    });
     return { ...context, tree, tiers, units, drafted: plan.drafted, balance: plan.balance,
       available: plan.balance + plan.drafted, canRemoveBudget: plan.balance + plan.drafted >= 1,
       hasDraft: ids.length > 0, valid: plan.valid && plan.pending.size > 0,
+      maxNodes: Math.max(1, ...tiers.map(tier => tier.nodes.length)), relationships,
       feedback: this.feedback, archived: record.acquisitions.filter(entry => !names.has(entry.nodeId)) };
   }
 
@@ -81,8 +111,11 @@ export class TalentTreeWindow extends Application {
   }
 
   #requires(ids, names) {
-    const list = new Intl.ListFormat(game.i18n.lang).format(ids.map(id => names.get(id) || id));
-    return t("NeedsTalent", { name: list });
+    return t("NeedsTalent", { name: this.#formatNames(ids, names) });
+  }
+
+  #formatNames(ids, names) {
+    return new Intl.ListFormat(game.i18n.lang).format(ids.map(id => names.get(id) || id));
   }
 
   activateListeners(html) {
@@ -100,44 +133,57 @@ export class TalentTreeWindow extends Application {
     html.on("click", "[data-talent-action]", event => {
       event.preventDefault();
       const { talentAction, id } = event.currentTarget.dataset;
+      if (talentAction === "inspect") return;
       void this.#run(() => this.#act(talentAction, id), !["details", "edit"].includes(talentAction));
     });
+    this.#bindGraph(html);
     // Keep keyboard focus on the same control when a selection redraws the tree.
     if (this.focusNode) html.find(`[data-talent-node="${this.focusNode}"]`).trigger("focus");
     this.focusNode = null;
-    this.boardResize?.disconnect();
-    const board = html.find(".talent-board")[0];
-    if (board) {
-      this.boardResize = new ResizeObserver(() => this.#connectNodes(board));
-      this.boardResize.observe(board);
-    }
   }
 
-  #connectNodes(board) {
-    const overlay = board.querySelector(".talent-connections");
-    const origin = overlay.getBoundingClientRect();
-    const nodes = [...board.querySelectorAll("[data-talent-id]")];
-    const byId = new Map(nodes.map(node => [node.dataset.talentId, node]));
-    const links = [];
-    for (const node of nodes) {
-      const end = node.querySelector(".talent-node-icon").getBoundingClientRect();
-      for (const id of JSON.parse(node.dataset.talentDependencies)) {
-        const parent = byId.get(id);
-        if (!parent) continue;
-        const start = parent.querySelector(".talent-node-icon").getBoundingClientRect();
-        const x = start.left + start.width / 2;
-        const y = start.top + start.height / 2;
-        const dx = end.left + end.width / 2 - x;
-        const dy = end.top + end.height / 2 - y;
-        const line = document.createElement("span");
-        line.style.left = `${x - origin.left}px`;
-        line.style.top = `${y - origin.top}px`;
-        line.style.width = `${Math.hypot(dx, dy)}px`;
-        line.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
-        links.push(line);
+  #bindGraph(html) {
+    this.boardResize?.disconnect();
+    const board = html.find(".talent-board")[0];
+    if (!board) return;
+    const canvas = board.querySelector(".talent-connections");
+    const nodes = Array.from(board.querySelectorAll("[data-talent-id]"), element => ({
+      id: element.dataset.talentId, element,
+      card: element.querySelector("[data-talent-node]"), tier: Number(element.closest("[data-talent-tier]").dataset.talentTier),
+      connections: JSON.parse(element.dataset.talentConnections)
+    }));
+    const byId = new Map(nodes.map(node => [node.id, node]));
+    const panels = html.find("[data-talent-inspection]").toArray();
+    const treeUuid = this.activeUuid;
+    let active = this.inspectedTalents.get(treeUuid);
+    const draw = () => drawTalentConnections(canvas, nodes, active);
+    const highlight = id => {
+      active = id;
+      const required = new Set(byId.get(id)?.connections.map(edge => edge.source));
+      for (const node of nodes) {
+        node.element.dataset.talentRelation = node.id === id ? "active" : required.has(node.id) ? "incoming"
+          : node.connections.some(edge => edge.source === id) ? "outgoing" : "";
       }
-    }
-    overlay.replaceChildren(...links);
+      draw();
+    };
+    const inspect = id => {
+      this.inspectedTalents.set(treeUuid, id);
+      for (const panel of panels) panel.hidden = panel.dataset.talentInspection !== id;
+      highlight(id);
+    };
+    html.on("mouseenter", "[data-talent-id]", event => inspect(event.currentTarget.dataset.talentId));
+    html.on("focusin", "[data-talent-id]", event => inspect(event.currentTarget.dataset.talentId));
+    html.on("click", "[data-talent-node]", event => inspect(event.currentTarget.dataset.talentNode));
+    html.on("click", '[data-talent-action="inspect"]', event => {
+      const node = byId.get(event.currentTarget.dataset.id);
+      if (!node) return;
+      inspect(node.id);
+      node.card.scrollIntoView({ block: "nearest", inline: "nearest" });
+      node.card.focus({ preventScroll: true });
+    });
+    this.boardResize = new ResizeObserver(draw);
+    this.boardResize.observe(board);
+    highlight(active);
   }
 
   async #run(action, redraw) {
@@ -255,6 +301,7 @@ export class TalentTreeWindow extends Application {
     if (this.treeHook != null) Hooks.off("updateItem", this.treeHook);
     this.actorHook = this.treeHook = null;
     this.drafts.clear();
+    this.inspectedTalents.clear();
     this.picking = false;
     this.feedback = "";
     return super.close(options);

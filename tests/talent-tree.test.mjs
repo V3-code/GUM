@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { canRevokeTalent, evaluateTalentDraft, prepareTalentReward, talentPrerequisiteOptions, validateTalentDefinition } from "../module/utils/talent-tree.mjs";
 import { adjustTalentBudget, enrollInTalentTree, linkTalentItem, purchaseTalents, revokeTalent, talentPurchaseSignature } from "../module/services/talent-tree-service.mjs";
+import { layoutTalentTier } from "../module/apps/talent-tree-graph.mjs";
 
 const tiers = [{ id: "start", threshold: 0 }, { id: "trained", threshold: 5 }, { id: "veteran", threshold: 9 }];
 const talent = (id, points, tierId = "start", requires = "") => ({ id, tierId, requires, level: null,
@@ -10,6 +11,18 @@ const nodes = [talent("voice", 2), talent("presence", 3), talent("order", 3, "tr
   talent("effort", 4, "trained", "presence"), talent("command", 6, "veteran", "order"), talent("rescue", 5, "veteran", "effort")];
 const tree = { mode: "points", selfEnroll: true, tiers, nodes };
 const enrollment = { grants: { points: 9, quantity: 3 }, acquisitions: [] };
+
+test("same-tier paths keep their direction and overlapping paths use different lanes", () => {
+  const tier = [talent("a", 1, "trained", ["b", "c", "earlier"]), talent("b", 1, "trained"), talent("c", 1, "trained"),
+    talent("d", 1, "trained", "e"), talent("e", 1, "trained")];
+  const { connections, laneCount } = layoutTalentTier(tier);
+  assert.deepEqual(connections.get("a"), [
+    { source: "b", target: "a", lane: 0 }, { source: "c", target: "a", lane: 1 },
+    { source: "earlier", target: "a", lane: null }
+  ]);
+  assert.deepEqual(connections.get("d"), [{ source: "e", target: "d", lane: 0 }]);
+  assert.equal(laneCount, 2);
+});
 
 test("a point draft unlocks tiers before confirming while retaining unmet requirements", () => {
   const initial = evaluateTalentDraft(tree, enrollment, []);
