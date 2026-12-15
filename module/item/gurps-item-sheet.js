@@ -1,4 +1,4 @@
-import { calculateRelativeSkillPoints } from "../utils/relative-skill-points.mjs";
+import { calculateAbilityPoints } from "../utils/relative-skill-points.mjs";
 import { openAttackEditor } from "../apps/attack-editor.js";
 import { attackDefenseConfiguration, presentAttackDefenses } from "../utils/attack-defense.mjs";
 import { createDefaultAttack } from "../utils/equipment-resolution.mjs";
@@ -1139,15 +1139,7 @@ _promptMultipleReferences(parsedList) {
             // Recalcula pontos automaticamente (aplicado em magias/poderes também) 
             if (sys.auto_points !== false && targetField === "system.skill_level") { 
                 const pointsField = (this.item.type === 'power') ? "system.points_skill" : "system.points"; 
-                const costMode = sys.difficulty === "linear" ? "linear" : (sys.cost_mode || "standard"); 
-                if (costMode === 'linear') { 
-                    const cost = Number(sys.cost_per_level) || 1; 
-                    updateData[pointsField] = Math.max(0, newLevel * cost); 
-                } else { 
-                    const diff = sys.difficulty || "A";  
-                    const newPoints = this._calculateSkillPoints(diff, newLevel); 
-                    updateData[pointsField] = newPoints; 
-                } 
+                updateData[pointsField] = calculateAbilityPoints(sys, newLevel);
             }
 
             if (sys.auto_points !== false && targetField === "system.tree_skill_level") {
@@ -2014,15 +2006,9 @@ try {
     }
 
  
-    _calculateSkillPoints(difficulty, relativeLevel) {
-        return calculateRelativeSkillPoints(difficulty, relativeLevel);
-    }
-
     async _onAutoCalcPoints(event) { 
         const formData = new FormDataExtended(this.form).object; 
         const autoPoints = formData["system.auto_points"] || false; 
-        const selectedDifficulty = formData["system.difficulty"] ?? this.item.system?.difficulty;
-        const costMode = selectedDifficulty === "linear" ? "linear" : (formData["system.cost_mode"] || "standard");  
          
         if (event.currentTarget.name === "system.auto_points") { 
              await this.item.update({"system.auto_points": autoPoints}); 
@@ -2030,16 +2016,13 @@ try {
         } 
  
         if (autoPoints) { 
-            const difficulty = formData["system.difficulty"] ?? this.item.system.difficulty ?? "M"; 
-            const relativeLevel = formData["system.skill_level"]; 
+            const system = this.item.system;
             const pointsField = (this.item.type === 'power') ? "system.points_skill" : "system.points"; 
-            let newPoints; 
-            if (costMode === "linear") { 
-                const perLevel = Number(formData["system.cost_per_level"] ?? this.item.system?.cost_per_level ?? 1) || 0;
-                newPoints = Math.max(0, (Number(relativeLevel) || 0) * perLevel); 
-            } else { 
-                newPoints = this._calculateSkillPoints(difficulty, relativeLevel); 
-            } 
+            const newPoints = calculateAbilityPoints({
+                difficulty: formData["system.difficulty"] ?? system.difficulty,
+                cost_mode: formData["system.cost_mode"] ?? system.cost_mode,
+                cost_per_level: formData["system.cost_per_level"] ?? system.cost_per_level
+            }, formData["system.skill_level"]);
              
             if (foundry.utils.getProperty(this.item, pointsField) !== newPoints) { 
                 await this.item.update({[pointsField]: newPoints}); 

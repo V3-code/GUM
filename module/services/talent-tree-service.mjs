@@ -1,4 +1,4 @@
-import { canRevokeTalent, evaluateTalentDraft, prepareTalentReward } from "../utils/talent-tree.mjs";
+import { canRevokeTalent, evaluateTalentDraft, TALENT_REWARD_TYPES, talentBudgetSpent, talentPrerequisiteIds, talentRewardLevel } from "../utils/talent-tree.mjs";
 
 const mutations = new Map();
 const treeType = "talent_tree";
@@ -62,16 +62,17 @@ export function enrollInTalentTree(actor, uuid) {
   });
 }
 
-export function grantTalentBudget(actor, uuid, amount) {
+export function adjustTalentBudget(actor, uuid, amount) {
   return mutate(actor, async records => {
     if (!game.user.isGM) return "NoPermission";
-    if (!Number.isSafeInteger(amount) || amount <= 0) return "InvalidGrant";
+    if (!Number.isSafeInteger(amount) || amount === 0) return "InvalidGrant";
     const tree = await getTalentTree(uuid);
     const record = records.find(entry => entry.uuid === uuid);
     if (!tree || !record) return "TreeUnavailable";
     const mode = tree.system.mode;
     const total = (record.grants[mode] || 0) + amount;
     if (!Number.isSafeInteger(total)) return "InvalidGrant";
+    if (amount < 0 && total < talentBudgetSpent(mode, record)) return "InsufficientBudgetToRemove";
     record.grants[mode] = total;
     await actor.setFlag("gum", "talentTrees", records);
   });
@@ -106,7 +107,8 @@ export function purchaseTalents(actor, uuid, ids, signature) {
       const _id = foundry.utils.randomID();
       const flags = { gum: { talentGrant: { treeUuid: uuid, nodeId } } };
       documents.push({ ...reward, _id, flags });
-      record.acquisitions.push({ nodeId, itemId: _id, name: reward.name, points, requires: node.requires, created: true });
+      record.acquisitions.push({ nodeId, itemId: _id, name: reward.name, points, level: talentRewardLevel(reward) ?? null,
+        requires: talentPrerequisiteIds(node), created: true });
     }
     try {
       const created = await actor.createEmbeddedDocuments("Item", documents, { keepId: true });
@@ -129,12 +131,13 @@ export function linkTalentItem(actor, uuid, nodeId, itemId) {
     const record = records.find(entry => entry.uuid === uuid);
     const node = tree?.system.nodes.find(entry => entry.id === nodeId);
     const item = actor.items.get(itemId);
-    if (!record || !node || item?.type !== node.reward.type) return "InvalidTalent";
+    if (!record || !node || !TALENT_REWARD_TYPES.includes(node.reward?.type) || item?.type !== node.reward.type) return "InvalidTalent";
     if (record.acquisitions.some(entry => entry.nodeId === nodeId)
       || records.some(entry => entry.acquisitions.some(acquisition => acquisition.itemId === itemId))) return "AlreadyLinked";
     const status = evaluateTalentDraft(tree.system, record, []).status.get(nodeId);
     if (status.reason === "NeedsTalent" || status.reason === "NeedsInvestment") return status.reason === "NeedsTalent" ? "InvalidPrerequisite" : "InvalidThreshold";
-    record.acquisitions.push({ nodeId, itemId, name: node.reward.name, points: 0, requires: node.requires, waived: true, created: false });
+    record.acquisitions.push({ nodeId, itemId, name: node.reward.name, points: 0, level: talentRewardLevel(item) ?? null,
+      requires: talentPrerequisiteIds(node), waived: true, created: false });
     await actor.setFlag("gum", "talentTrees", records);
   });
 }

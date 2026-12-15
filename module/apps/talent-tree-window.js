@@ -1,7 +1,7 @@
 import { GumPreviewDialog } from "./preview-dialog.js";
-import { evaluateTalentDraft, prepareTalentReward } from "../utils/talent-tree.mjs";
+import { evaluateTalentDraft, prepareTalentReward, talentPrerequisiteIds, talentRewardLevel } from "../utils/talent-tree.mjs";
 import {
-  enrollInTalentTree, findEquivalentTalentItem, getTalentTree, grantTalentBudget, linkTalentItem,
+  adjustTalentBudget, enrollInTalentTree, findEquivalentTalentItem, getTalentTree, linkTalentItem,
   listTalentTrees, purchaseTalents, revokeTalent, talentEnrollments, talentPurchaseSignature
 } from "../services/talent-tree-service.mjs";
 import { createLeadershipTree } from "../services/talent-tree-example.mjs";
@@ -55,24 +55,34 @@ export class TalentTreeWindow extends Application {
       nodes: tree.system.nodes.filter(node => node.tierId === tier.id).map(node => {
         const status = plan.status.get(node.id);
         const reason = this.#reason(status, units, names);
-        const prerequisite = names.get(node.requires);
-        const level = node.level ?? (node.reward.system.can_level ? node.reward.system.level : node.reward.system.skill_level);
+        const requirements = talentPrerequisiteIds(node);
+        const level = status.state === "acquired" ? status.level : node.level ?? talentRewardLevel(node.reward);
         const canLink = game.user.isGM && status.state !== "acquired" && this.actor.items.some(item => item.type === node.reward.type);
         const requested = ids.includes(node.id);
-        return { id: node.id, name: node.reward.name, img: node.reward.img, state: status.state, cost: status.cost, requested, requires: node.requires, canLink,
+        const points = quantity ? status.points : status.cost;
+        return { id: node.id, name: node.reward.name, img: node.reward.img, state: status.state, requested, canLink,
+          price: points == null ? null : t("PointBadge", { points }), dependencies: JSON.stringify(requirements),
           acquired: status.state === "acquired", stateIcon: stateIcons[status.state],
-          tooltip: [node.reward.name, level !== undefined && level !== "" ? `${t("Level")} ${level}` : null,
+          tooltip: [node.reward.name, level != null && level !== "" ? `${t("Level")} ${level}` : null,
             status.cost == null ? null : `${status.cost} ${units}`, reason || t(`State.${status.state}`),
-            prerequisite && t("NeedsTalent", { name: prerequisite })].filter(Boolean).join("\n") };
+            quantity && points != null ? t("ItemCost", { points }) : null,
+            requirements.length && !status.missing ? this.#requires(requirements, names) : null].filter(Boolean).join("\n") };
       })
     }));
-    return { ...context, tree, tiers, quantity, units, drafted: plan.drafted, balance: plan.balance,
-      available: plan.balance + plan.drafted, hasDraft: ids.length > 0, valid: plan.valid && plan.pending.size > 0,
+    return { ...context, tree, tiers, units, drafted: plan.drafted, balance: plan.balance,
+      available: plan.balance + plan.drafted, canRemoveBudget: plan.balance + plan.drafted >= 1,
+      hasDraft: ids.length > 0, valid: plan.valid && plan.pending.size > 0,
       feedback: this.feedback, archived: record.acquisitions.filter(entry => !names.has(entry.nodeId)) };
   }
 
   #reason(status, units, names) {
-    return status.reason ? t(status.reason, { units, amount: status.amount, name: names.get(status.requires) }) : "";
+    if (status.missing) return this.#requires(status.missing, names);
+    return status.reason ? t(status.reason, { units, amount: status.amount }) : "";
+  }
+
+  #requires(ids, names) {
+    const list = new Intl.ListFormat(game.i18n.lang).format(ids.map(id => names.get(id) || id));
+    return t("NeedsTalent", { name: list });
   }
 
   activateListeners(html) {
@@ -110,20 +120,22 @@ export class TalentTreeWindow extends Application {
     const byId = new Map(nodes.map(node => [node.dataset.talentId, node]));
     const links = [];
     for (const node of nodes) {
-      const parent = byId.get(node.dataset.talentDependency);
-      if (!parent) continue;
-      const start = parent.querySelector(".talent-node-icon").getBoundingClientRect();
       const end = node.querySelector(".talent-node-icon").getBoundingClientRect();
-      const x = start.left + start.width / 2;
-      const y = start.top + start.height / 2;
-      const dx = end.left + end.width / 2 - x;
-      const dy = end.top + end.height / 2 - y;
-      const line = document.createElement("span");
-      line.style.left = `${x - origin.left}px`;
-      line.style.top = `${y - origin.top}px`;
-      line.style.width = `${Math.hypot(dx, dy)}px`;
-      line.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
-      links.push(line);
+      for (const id of JSON.parse(node.dataset.talentDependencies)) {
+        const parent = byId.get(id);
+        if (!parent) continue;
+        const start = parent.querySelector(".talent-node-icon").getBoundingClientRect();
+        const x = start.left + start.width / 2;
+        const y = start.top + start.height / 2;
+        const dx = end.left + end.width / 2 - x;
+        const dy = end.top + end.height / 2 - y;
+        const line = document.createElement("span");
+        line.style.left = `${x - origin.left}px`;
+        line.style.top = `${y - origin.top}px`;
+        line.style.width = `${Math.hypot(dx, dy)}px`;
+        line.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+        links.push(line);
+      }
     }
     overlay.replaceChildren(...links);
   }
@@ -167,9 +179,10 @@ export class TalentTreeWindow extends Application {
     if (action === "details") return this.#preview(id, tree);
     if (action === "edit" && game.user.isGM) { tree.sheet.render(true); return; }
     if (action === "cancel") { this.drafts.delete(uuid); return; }
-    if (action === "grant") {
-      const input = this.element.find("[name=talent-grant]")[0];
-      return grantTalentBudget(this.actor, uuid, Number(input.value));
+    if (action === "grant" || action === "remove-budget") {
+      const amount = Number(this.element.find("[name=talent-budget]").val());
+      if (!Number.isSafeInteger(amount) || amount <= 0) return "InvalidGrant";
+      return adjustTalentBudget(this.actor, uuid, action === "grant" ? amount : -amount);
     }
     if (action === "link" && game.user.isGM) {
       const node = tree.system.nodes.find(entry => entry.id === id);
@@ -207,7 +220,13 @@ export class TalentTreeWindow extends Application {
       return;
     }
     if (action === "buy" && plan.valid && plan.pending.size) {
-      const items = [...plan.pending.values()].map(({ reward }) => `<li>${escape(reward.name)}</li>`).join("");
+      const items = [...plan.pending.values()].map(({ reward, points }) => {
+        const level = talentRewardLevel(reward);
+        const details = [reward.name];
+        if (level != null && level !== "") details.push(`${t("Level")} ${level}`);
+        if (points != null) details.push(t("PointBadge", { points }));
+        return `<li>${escape(details.join(" · "))}</li>`;
+      }).join("");
       const units = t(tree.system.mode === "quantity" ? "Quantity" : "Points");
       const review = t("ReviewSpend", { amount: plan.drafted, units, balance: plan.balance });
       const confirmed = await Dialog.confirm({ title: t("Review"), content: `<p>${escape(review)}</p><ul>${items}</ul>`, defaultYes: false });
@@ -224,7 +243,10 @@ export class TalentTreeWindow extends Application {
     if (!node) return "InvalidTalent";
     const prepared = prepareTalentReward(node);
     if (!prepared) return "InvalidTalent";
-    await GumPreviewDialog.showItem(prepared.reward, { actor: this.actor, sendToChat: false });
+    const level = talentRewardLevel(prepared.reward);
+    const extraTags = level == null || level === "" ? [] : [{ label: t("Level"), value: level }];
+    const tags = GumPreviewDialog.buildItemTags(prepared.reward, { characterPointCost: prepared.points, extraTags });
+    await GumPreviewDialog.showItem(prepared.reward, { actor: this.actor, sendToChat: false, tags });
   }
 
   async close(options) {

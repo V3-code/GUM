@@ -1,7 +1,11 @@
 import { calculateItemTraitCost } from "./trait-cost.mjs";
-import { calculateRelativeSkillPoints } from "./relative-skill-points.mjs";
+import { calculateAbilityPoints } from "./relative-skill-points.mjs";
 
 export const TALENT_REWARD_TYPES = ["advantage", "spell", "power"];
+
+export function talentRewardLevel(reward) {
+  return reward.type === "advantage" || reward.system.can_level ? reward.system.level : reward.system.skill_level;
+}
 
 export function prepareTalentReward(node) {
   if (!TALENT_REWARD_TYPES.includes(node.reward?.type)) return null;
@@ -13,8 +17,7 @@ export function prepareTalentReward(node) {
       system.skill_level = node.level;
       if (system.auto_points !== false) {
         const field = reward.type === "power" ? "points_skill" : "points";
-        system[field] = system.cost_mode === "linear" || system.difficulty === "linear" ? Math.max(0, node.level * (Number(system.cost_per_level) || 1))
-          : calculateRelativeSkillPoints(system.difficulty, node.level);
+        system[field] = calculateAbilityPoints(system, node.level);
       }
     }
   }
@@ -27,6 +30,37 @@ export function talentUnits(mode, acquisition) {
   return mode === "quantity" ? 1 : acquisition.points ?? 0;
 }
 
+export function talentBudgetSpent(mode, enrollment) {
+  return (enrollment.acquisitions || []).reduce((total, entry) => total + (entry.waived ? 0 : talentUnits(mode, entry)), 0);
+}
+
+export function talentPrerequisiteIds(entry) {
+  if (Array.isArray(entry.requires)) return entry.requires;
+  return entry.requires ? [entry.requires] : [];
+}
+
+function reachesTalent(startId, targetId, nodesById) {
+  const pending = [startId];
+  const visited = new Set();
+  while (pending.length) {
+    const id = pending.pop();
+    if (id === targetId) return true;
+    const node = nodesById.get(id);
+    if (!node || visited.has(id)) continue;
+    visited.add(id);
+    pending.push(...talentPrerequisiteIds(node));
+  }
+  return false;
+}
+
+export function talentPrerequisiteOptions(node, tiers, nodes) {
+  const positions = new Map(tiers.map((tier, index) => [tier.id, index]));
+  const nodesById = new Map(nodes.map(candidate => [candidate.id, candidate]));
+  const selected = new Set(talentPrerequisiteIds(node));
+  return nodes.filter(candidate => positions.get(candidate.tierId) <= positions.get(node.tierId)
+    && !selected.has(candidate.id) && !reachesTalent(candidate.id, node.id, nodesById));
+}
+
 export function validateTalentDefinition(tiers, nodes) {
   const positions = new Map(tiers.map((tier, index) => [tier.id, index]));
   const byId = new Map(nodes.map(node => [node.id, node]));
@@ -34,14 +68,13 @@ export function validateTalentDefinition(tiers, nodes) {
     if (!Number.isSafeInteger(tier.threshold) || tier.threshold < (index ? tiers[index - 1].threshold : 0)) return "InvalidThreshold";
   }
   for (const node of nodes) {
-    if (!positions.has(node.tierId) || (node.level !== null && !Number.isFinite(node.level))) return "InvalidTalent";
-    const visited = new Set([node.id]);
-    let current = node;
-    while (current.requires) {
-      const next = byId.get(current.requires);
-      if (!next || visited.has(next.id) || positions.get(next.tierId) > positions.get(current.tierId)) return "InvalidPrerequisite";
-      visited.add(next.id);
-      current = next;
+    if (!TALENT_REWARD_TYPES.includes(node.reward?.type)) return "UnsupportedReward";
+    if (!positions.has(node.tierId) || (node.level != null && !Number.isFinite(node.level))) return "InvalidTalent";
+    for (const id of talentPrerequisiteIds(node)) {
+      const prerequisite = byId.get(id);
+      if (!prerequisite || positions.get(prerequisite.tierId) > positions.get(node.tierId) || reachesTalent(id, node.id, byId)) {
+        return "InvalidPrerequisite";
+      }
     }
   }
   return null;
@@ -51,7 +84,7 @@ export function evaluateTalentDraft(tree, enrollment, selectedIds) {
   const { mode, tiers, nodes } = tree;
   const tierById = new Map(tiers.map(tier => [tier.id, tier]));
   const acquired = new Map((enrollment.acquisitions || []).map(entry => [entry.nodeId, entry]));
-  const spent = [...acquired.values()].reduce((total, entry) => total + (entry.waived ? 0 : talentUnits(mode, entry)), 0);
+  const spent = talentBudgetSpent(mode, enrollment);
   let balance = (enrollment.grants?.[mode] ?? 0) - spent;
   const priorInvestment = [...acquired.values()].reduce((total, entry) => total + talentUnits(mode, entry), 0);
   let investment = priorInvestment;
@@ -65,17 +98,19 @@ export function evaluateTalentDraft(tree, enrollment, selectedIds) {
     const cost = prepared && (mode === "quantity" ? 1 : prepared.points);
     if (acquired.has(node.id)) {
       const entry = acquired.get(node.id);
-      return { state: "acquired", cost: entry.waived ? 0 : talentUnits(mode, entry) };
+      return { state: "acquired", cost: entry.waived ? 0 : talentUnits(mode, entry), points: entry.waived ? prepared?.points : entry.points, level: entry.level };
     }
-    if (pending.has(node.id)) return { state: "selected", cost };
-    if (!tier) return { state: "blocked", reason: "InvalidCost", cost };
-    if (node.requires && !acquired.has(node.requires) && !pending.has(node.requires)) {
-      return { state: "blocked", reason: "NeedsTalent", requires: node.requires, cost };
+    const price = { cost, points: prepared?.points };
+    if (pending.has(node.id)) return { state: "selected", ...price };
+    if (!tier) return { state: "blocked", reason: "InvalidCost", ...price };
+    const missing = talentPrerequisiteIds(node).filter(id => !acquired.has(id) && !pending.has(id));
+    if (missing.length) {
+      return { state: "blocked", reason: "NeedsTalent", missing, ...price };
     }
-    if (tier.threshold > investment) return { state: "blocked", reason: "NeedsInvestment", amount: tier.threshold - investment, cost };
-    if (cost == null) return { state: "blocked", reason: "InvalidCost", cost };
-    if (cost > balance) return { state: "blocked", reason: "NeedsBalance", amount: cost - balance, cost };
-    return { state: "available", cost, prepared };
+    if (tier.threshold > investment) return { state: "blocked", reason: "NeedsInvestment", amount: tier.threshold - investment, ...price };
+    if (cost == null) return { state: "blocked", reason: "InvalidCost", ...price };
+    if (cost > balance) return { state: "blocked", reason: "NeedsBalance", amount: cost - balance, ...price };
+    return { state: "available", ...price, prepared };
   }
 
   const requested = [...new Set(selectedIds)].filter(id => !acquired.has(id));
@@ -101,7 +136,6 @@ export function canRevokeTalent(tree, enrollment, nodeId) {
   const acquisitions = enrollment.acquisitions;
   const nodes = new Map(tree.nodes.map(node => [node.id, node]));
   const tiers = new Map(tree.tiers.map(tier => [tier.id, tier.threshold]));
-  const acquiredIds = new Set(acquisitions.map(entry => entry.nodeId));
   let invested = 0;
   let investedAfter = 0;
   for (const entry of acquisitions) {
@@ -109,8 +143,7 @@ export function canRevokeTalent(tree, enrollment, nodeId) {
     if (entry.nodeId !== nodeId) {
       const node = nodes.get(entry.nodeId);
       const threshold = tiers.get(node?.tierId) ?? 0;
-      const requires = node?.requires ?? entry.requires;
-      if ((requires === nodeId && acquiredIds.has(requires)) || (invested >= threshold && investedAfter < threshold)) return false;
+      if (talentPrerequisiteIds(node ?? entry).includes(nodeId) || (invested >= threshold && investedAfter < threshold)) return false;
       investedAfter += cost;
     }
     invested += cost;

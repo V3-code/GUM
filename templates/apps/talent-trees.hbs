@@ -36,11 +36,11 @@
           <h3>{{label}}</h3>
           <div class="talent-tier-nodes">
             {{#each nodes}}
-            <div class="talent-node talent-{{state}} {{#if requested}}talent-requested{{/if}}" data-talent-dependency="{{requires}}" data-talent-id="{{id}}">
+            <div class="talent-node talent-{{state}} {{#if requested}}talent-requested{{/if}}" data-talent-dependencies="{{dependencies}}" data-talent-id="{{id}}">
               <button class="talent-node-icon" type="button" data-talent-action="toggle" data-talent-node="{{id}}" data-id="{{id}}" title="{{tooltip}}" aria-label="{{tooltip}}" aria-pressed="{{#if requested}}true{{else}}false{{/if}}">
                 <img src="{{img}}" alt=""><i class="fas {{stateIcon}}" aria-hidden="true"></i>
               </button>
-              {{#unless @root.quantity}}<span class="talent-cost">{{cost}}</span>{{/unless}}
+              {{#if price}}<span class="talent-cost">{{price}}</span>{{/if}}
               <button class="talent-icon-button talent-details" type="button" data-talent-action="details" data-id="{{id}}" aria-label="{{localize 'GUM.Talents.Details'}} · {{name}}" title="{{localize 'GUM.Talents.Details'}}"><i class="fas fa-circle-info"></i></button>
               {{#if @root.gm}}
                 {{#if acquired}}<button class="talent-icon-button talent-manage-node" type="button" data-talent-action="revoke" data-id="{{id}}" title="{{localize 'GUM.Talents.Revoke'}}" aria-label="{{localize 'GUM.Talents.Revoke'}}"><i class="fas fa-rotate-left"></i></button>{{/if}}
@@ -62,8 +62,9 @@
     {{#if gm}}
     <div class="talent-gm-controls">
       <button type="button" data-talent-action="edit"><i class="fas fa-pen"></i> {{localize "GUM.Talents.EditTree"}}</button>
-      <input name="talent-grant" type="number" min="1" step="1" value="1" aria-label="{{localize 'GUM.Talents.GrantAmount'}}">
+      <input name="talent-budget" type="number" min="1" step="1" value="1" aria-label="{{localize 'GUM.Talents.BudgetAmount'}}">
       <button type="button" data-talent-action="grant">{{localize "GUM.Talents.Grant"}}</button>
+      <button type="button" data-talent-action="remove-budget" {{#unless canRemoveBudget}}disabled{{/unless}}>{{localize "GUM.Talents.RemoveBudget"}}</button>
     </div>
     {{/if}}
     <footer class="talent-footer">

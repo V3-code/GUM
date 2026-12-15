@@ -9,3 +9,10 @@ export function calculateRelativeSkillPoints(difficulty, relativeLevel) {
   if (steps < 0) return 0;
   return [1, 2, 4][steps] ?? 4 * (steps - 1);
 }
+
+export function calculateAbilityPoints({ difficulty, cost_mode, cost_per_level }, relativeLevel) {
+  if (difficulty === "linear" || cost_mode === "linear") {
+    return Math.max(0, (Number(relativeLevel) || 0) * (Number(cost_per_level ?? 1) || 0));
+  }
+  return calculateRelativeSkillPoints(difficulty, relativeLevel);
+}

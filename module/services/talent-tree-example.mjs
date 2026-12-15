@@ -52,7 +52,7 @@ async function buildLeadershipTree() {
       const source = await Item.create({ name: entry.name, type: entry.type, img: entry.img, folder: folder.id, ownership, system });
       created.push(source.id);
       const { name, type, img, system: data, effects } = source.toObject();
-      nodes.push({ id: entry.id, tierId: entry.tierId, requires: entry.requires || "", level: entry.level ?? null,
+      nodes.push({ id: entry.id, tierId: entry.tierId, requires: entry.requires ? [entry.requires] : [], level: entry.level ?? null,
         sourceUuid: source.uuid, reward: { name, type, img, system: data, effects } });
     }
     return await Item.create({

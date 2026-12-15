@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canRevokeTalent, evaluateTalentDraft, prepareTalentReward, validateTalentDefinition } from "../module/utils/talent-tree.mjs";
-import { enrollInTalentTree, grantTalentBudget, linkTalentItem, purchaseTalents, revokeTalent, talentPurchaseSignature } from "../module/services/talent-tree-service.mjs";
+import { canRevokeTalent, evaluateTalentDraft, prepareTalentReward, talentPrerequisiteOptions, validateTalentDefinition } from "../module/utils/talent-tree.mjs";
+import { adjustTalentBudget, enrollInTalentTree, linkTalentItem, purchaseTalents, revokeTalent, talentPurchaseSignature } from "../module/services/talent-tree-service.mjs";
 
 const tiers = [{ id: "start", threshold: 0 }, { id: "trained", threshold: 5 }, { id: "veteran", threshold: 9 }];
 const talent = (id, points, tierId = "start", requires = "") => ({ id, tierId, requires, level: null,
@@ -36,6 +36,10 @@ test("the native cost uses the configured level and leaves the source immutable"
   const spell = { level: 2, reward: { type: "spell", system: { points: 1, difficulty: "M", auto_points: true } } };
   assert.equal(prepareTalentReward(spell).points, 8);
   assert.equal(prepareTalentReward({ ...spell, reward: { ...spell.reward, system: { ...spell.reward.system, auto_points: false } } }).points, 1);
+  const freeSpell = { ...spell, reward: { ...spell.reward, system: { points: 0, difficulty: "linear", cost_per_level: 0 } } };
+  assert.equal(prepareTalentReward(freeSpell).points, 0);
+  const power = { level: 2, reward: { type: "power", system: { points: 5, level: 1, can_level: true, points_per_level: 3, points_skill: 2 } } };
+  assert.equal(prepareTalentReward(power).points, 13);
 });
 
 test("quantity mode counts linked talents toward tiers while leaving their balance intact", () => {
@@ -54,6 +58,31 @@ test("definitions reject cycles and corrections preserve dependent acquisitions"
   assert.equal(canRevokeTalent(tree, record, "presence"), false);
   assert.equal(canRevokeTalent(tree, record, "voice"), false);
   assert.equal(canRevokeTalent(tree, record, "effort"), true);
+});
+
+test("all prerequisites must be acquired and the editor excludes later tiers and cycles", () => {
+  const candidate = { ...nodes[2], requires: ["voice", "presence"] };
+  const dependent = { ...nodes[3], requires: ["order"] };
+  const independent = talent("independent", 1, "trained");
+  const multiTree = { ...tree, nodes: [nodes[0], nodes[1], candidate, dependent, independent, nodes[4]] };
+  assert.equal(validateTalentDefinition(tiers, multiTree.nodes), null);
+  assert.deepEqual(talentPrerequisiteOptions(candidate, tiers, multiTree.nodes).map(node => node.id), ["independent"]);
+  assert.deepEqual(evaluateTalentDraft(multiTree, enrollment, []).status.get("order").missing, ["voice", "presence"]);
+  const draft = evaluateTalentDraft(multiTree, enrollment, ["voice", "presence", "order", "independent"]);
+  assert.equal(draft.valid, true);
+  assert.equal(draft.drafted, 9);
+  const invalid = { ...candidate, requires: ["voice", "effort"] };
+  assert.equal(validateTalentDefinition(tiers, multiTree.nodes.map(node => node.id === candidate.id ? invalid : node)), "InvalidPrerequisite");
+  const record = { acquisitions: [{ nodeId: "voice", points: 2 }, { nodeId: "presence", points: 3 }, { nodeId: "order", points: 3 }] };
+  assert.equal(canRevokeTalent(multiTree, record, "presence"), false);
+  assert.equal(canRevokeTalent(multiTree, record, "voice"), false);
+  assert.equal(canRevokeTalent(multiTree, record, "order"), true);
+});
+
+test("a template cannot be granted as a reward even in choice mode", () => {
+  const template = { ...nodes[0], reward: { name: "Model", type: "template", system: {} } };
+  assert.equal(validateTalentDefinition(tiers, [template]), "UnsupportedReward");
+  assert.equal(evaluateTalentDraft({ ...tree, mode: "quantity", nodes: [template] }, enrollment, [template.id]).valid, false);
 });
 
 test("shared definitions support independent actors and undo only the purchased item", async t => {
@@ -82,13 +111,16 @@ test("shared definitions support independent actors and undo only the purchased 
   const second = makeActor("Actor.second");
   await enrollInTalentTree(first, definition.uuid);
   await enrollInTalentTree(second, definition.uuid);
-  await grantTalentBudget(first, definition.uuid, 9);
+  await adjustTalentBudget(first, definition.uuid, 10);
+  await adjustTalentBudget(first, definition.uuid, -1);
   const selection = ["voice", "presence", "effort"];
   const plan = evaluateTalentDraft(tree, first.records[0], selection);
   const signature = talentPurchaseSignature(tree.mode, plan.pending);
   assert.equal(await purchaseTalents(first, definition.uuid, selection, signature), undefined);
   assert.equal(first.items.size, 3);
   assert.equal(second.records[0].grants.points, 0);
+  assert.equal(await adjustTalentBudget(first, definition.uuid, -1), "InsufficientBudgetToRemove");
+  assert.equal(first.records[0].grants.points, 9);
   assert.equal(await purchaseTalents(first, definition.uuid, selection, signature), "DraftChanged");
   assert.equal(await revokeTalent(first, definition.uuid, "effort"), undefined);
   assert.equal(first.items.size, 2);
@@ -101,9 +133,24 @@ test("shared definitions support independent actors and undo only the purchased 
   saveFailure.mock.restore();
   assert.equal(await purchaseTalents(first, definition.uuid, ["effort"], updatedSignature), undefined);
   assert.equal(first.items.size, 3);
-  second.items.set("existing", { id: "existing", name: "Existing trait", type: "advantage" });
+  second.items.set("existing", { id: "existing", name: "Existing trait", type: "advantage", system: {} });
   assert.equal(await linkTalentItem(second, definition.uuid, "voice", "existing"), undefined);
   assert.equal(second.items.size, 1);
   assert.equal(await revokeTalent(second, definition.uuid, "voice"), undefined);
   assert.equal(second.items.has("existing"), true);
+
+  const ranked = talent("ranked", 0);
+  ranked.level = 2;
+  Object.assign(ranked.reward.system, { level: 1, can_level: true, points_per_level: 3 });
+  definition.system = { ...tree, nodes: [ranked] };
+  await adjustTalentBudget(second, definition.uuid, 8);
+  const priceCheck = evaluateTalentDraft(definition.system, second.records[0], ["ranked"]);
+  assert.equal(priceCheck.status.get("ranked").cost, 6);
+  assert.equal(await purchaseTalents(second, definition.uuid, ["ranked"], talentPurchaseSignature("points", priceCheck.pending)), undefined);
+  assert.equal(second.items.find(item => item.name === "ranked").system.level, 2);
+  assert.equal(second.records[0].acquisitions[0].points, 6);
+  assert.equal(second.records[0].acquisitions[0].level, 2);
+  assert.equal(await adjustTalentBudget(second, definition.uuid, -2), undefined);
+  assert.equal(await adjustTalentBudget(second, definition.uuid, -1), "InsufficientBudgetToRemove");
+  assert.equal(evaluateTalentDraft(definition.system, second.records[0], []).balance, 0);
 });
