@@ -1,4 +1,4 @@
-import { prepareTalentReward, TALENT_REWARD_TYPES, talentPrerequisiteIds, talentPrerequisiteOptions, validateTalentDefinition } from "../utils/talent-tree.mjs";
+import { hasNegativeTalentCost, prepareTalentReward, TALENT_REWARD_TYPES, talentPrerequisiteIds, talentPrerequisiteOptions, validateTalentDefinition } from "../utils/talent-tree.mjs";
 
 const { ItemSheet } = foundry.appv1.sheets;
 const t = key => game.i18n.localize(`GUM.Talents.${key}`);
@@ -46,8 +46,9 @@ export class TalentTreeSheet extends ItemSheet {
 
   #cost(node) {
     try {
-      const points = prepareTalentReward(node)?.points;
-      if (points != null) return game.i18n.format("GUM.Talents.ItemCost", { points });
+      const prepared = prepareTalentReward(node);
+      if (prepared?.negativeCost) return t("NegativeCost");
+      if (prepared?.points != null) return game.i18n.format("GUM.Talents.ItemCost", { points: prepared.points });
     } catch { /* Invalid item cost is marked by its placeholder. */ }
     return "—";
   }
@@ -109,7 +110,9 @@ export class TalentTreeSheet extends ItemSheet {
         const source = await fromUuid(node.sourceUuid).catch(() => null);
         if (!source) return ui.notifications.warn(t("MissingSource"));
         if (!TALENT_REWARD_TYPES.includes(source.type)) return ui.notifications.warn(t("UnsupportedReward"));
-        node.reward = this.#snapshot(source);
+        const reward = this.#snapshot(source);
+        if (hasNegativeTalentCost({ ...node, reward })) return ui.notifications.warn(t("NegativeCost"));
+        node.reward = reward;
       }
       this.render();
     });
@@ -125,9 +128,11 @@ export class TalentTreeSheet extends ItemSheet {
         return ui.notifications.warn(t("UnsupportedReward"));
       }
       const tierId = event.currentTarget.dataset.talentDrop;
+      const reward = this.#snapshot(source);
+      if (hasNegativeTalentCost({ reward })) return ui.notifications.warn(t("NegativeCost"));
       this.draft.system.nodes.push({
         id: foundry.utils.randomID(), tierId, requires: [], sourceUuid: source.uuid,
-        level: null, reward: this.#snapshot(source)
+        level: null, reward
       });
       this.render();
     });

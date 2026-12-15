@@ -1,4 +1,4 @@
-import { canRevokeTalent, evaluateTalentDraft, TALENT_REWARD_TYPES, talentBudgetSpent, talentPrerequisiteIds, talentRewardLevel } from "../utils/talent-tree.mjs";
+import { canRevokeTalent, evaluateTalentDraft, hasNegativeTalentCost, TALENT_REWARD_TYPES, talentBudgetSpent, talentPrerequisiteIds, talentRewardLevel } from "../utils/talent-tree.mjs";
 
 const mutations = new Map();
 const treeType = "talent_tree";
@@ -135,6 +135,7 @@ export function linkTalentItem(actor, uuid, nodeId, itemId) {
     if (record.acquisitions.some(entry => entry.nodeId === nodeId)
       || records.some(entry => entry.acquisitions.some(acquisition => acquisition.itemId === itemId))) return "AlreadyLinked";
     const status = evaluateTalentDraft(tree.system, record, []).status.get(nodeId);
+    if (status.reason === "NegativeCost" || hasNegativeTalentCost({ reward: item.toObject() })) return "NegativeCost";
     if (status.reason === "NeedsTalent" || status.reason === "NeedsInvestment") return status.reason === "NeedsTalent" ? "InvalidPrerequisite" : "InvalidThreshold";
     record.acquisitions.push({ nodeId, itemId, name: node.reward.name, points: 0, level: talentRewardLevel(item) ?? null,
       requires: talentPrerequisiteIds(node), waived: true, created: false });

@@ -1,7 +1,7 @@
 import { calculateItemTraitCost } from "./trait-cost.mjs";
 import { calculateAbilityPoints } from "./relative-skill-points.mjs";
 
-export const TALENT_REWARD_TYPES = ["advantage", "spell", "power"];
+export const TALENT_REWARD_TYPES = ["advantage", "skill", "spell", "power"];
 
 export function talentRewardLevel(reward) {
   return reward.type === "advantage" || reward.system.can_level ? reward.system.level : reward.system.skill_level;
@@ -21,9 +21,15 @@ export function prepareTalentReward(node) {
       }
     }
   }
-  const points = reward.type === "spell" ? Number(system.points)
-    : calculateItemTraitCost(reward).finalPoints + (reward.type === "power" ? Number(system.points_skill || 0) : 0);
-  return { reward, points: Number.isFinite(points) && points >= 0 ? points : null };
+  const points = reward.type === "advantage" || reward.type === "power"
+    ? calculateItemTraitCost(reward).finalPoints + (reward.type === "power" ? Number(system.points_skill || 0) : 0)
+    : Number(system.points);
+  const negativeCost = points < 0;
+  return { reward, points: Number.isFinite(points) && !negativeCost ? points : null, negativeCost };
+}
+
+export function hasNegativeTalentCost(node) {
+  try { return prepareTalentReward(node)?.negativeCost === true; } catch { return false; }
 }
 
 export function talentUnits(mode, acquisition) {
@@ -70,6 +76,7 @@ export function validateTalentDefinition(tiers, nodes) {
   for (const node of nodes) {
     if (!TALENT_REWARD_TYPES.includes(node.reward?.type)) return "UnsupportedReward";
     if (!positions.has(node.tierId) || (node.level != null && !Number.isFinite(node.level))) return "InvalidTalent";
+    if (hasNegativeTalentCost(node)) return "NegativeCost";
     for (const id of talentPrerequisiteIds(node)) {
       const prerequisite = byId.get(id);
       if (!prerequisite || positions.get(prerequisite.tierId) > positions.get(node.tierId) || reachesTalent(id, node.id, byId)) {
@@ -95,13 +102,14 @@ export function evaluateTalentDraft(tree, enrollment, selectedIds) {
     const tier = tierById.get(node.tierId);
     let prepared;
     try { prepared = prepareTalentReward(node); } catch { prepared = null; }
-    const cost = prepared && (mode === "quantity" ? 1 : prepared.points);
+    const cost = prepared && !prepared.negativeCost ? (mode === "quantity" ? 1 : prepared.points) : null;
     if (acquired.has(node.id)) {
       const entry = acquired.get(node.id);
       return { state: "acquired", cost: entry.waived ? 0 : talentUnits(mode, entry), points: entry.waived ? prepared?.points : entry.points, level: entry.level };
     }
     const price = { cost, points: prepared?.points };
     if (pending.has(node.id)) return { state: "selected", ...price };
+    if (prepared?.negativeCost) return { state: "blocked", reason: "NegativeCost", ...price };
     if (!tier) return { state: "blocked", reason: "InvalidCost", ...price };
     const missing = talentPrerequisiteIds(node).filter(id => !acquired.has(id) && !pending.has(id));
     if (missing.length) {

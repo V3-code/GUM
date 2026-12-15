@@ -85,6 +85,41 @@ test("a template cannot be granted as a reward even in choice mode", () => {
   assert.equal(evaluateTalentDraft({ ...tree, mode: "quantity", nodes: [template] }, enrollment, [template.id]).valid, false);
 });
 
+test("skills use the native relative-level cost and consume one choice in quantity mode", () => {
+  const skill = { ...talent("sword", 1), level: 2, reward: {
+    name: "Sword", type: "skill", system: { points: 1, skill_level: -1, difficulty: "M", auto_points: true }
+  } };
+  assert.equal(validateTalentDefinition(tiers, [skill]), null);
+  const prepared = prepareTalentReward(skill);
+  assert.equal(prepared.reward.system.skill_level, 2);
+  assert.equal(prepared.reward.system.points, 8);
+  assert.equal(skill.reward.system.skill_level, -1);
+  const points = evaluateTalentDraft({ ...tree, nodes: [skill] }, enrollment, [skill.id]);
+  const choices = evaluateTalentDraft({ ...tree, mode: "quantity", nodes: [skill] }, enrollment, [skill.id]);
+  assert.equal(points.drafted, 8);
+  assert.equal(choices.drafted, 1);
+  assert.equal(choices.status.get(skill.id).points, 8);
+});
+
+test("negative final costs and disadvantages are ineligible in both purchase modes", () => {
+  const adjusted = talent("adjusted", 3);
+  adjusted.reward.system.modifiers = { discount: { cost: "-5" } };
+  const drawback = talent("drawback", 0);
+  drawback.reward.type = "disadvantage";
+  const free = talent("free", 0);
+  assert.equal(validateTalentDefinition(tiers, [adjusted]), "NegativeCost");
+  assert.equal(validateTalentDefinition(tiers, [drawback]), "UnsupportedReward");
+  assert.equal(validateTalentDefinition(tiers, [free]), null);
+  for (const mode of ["points", "quantity"]) {
+    const setup = { ...tree, mode, nodes: [adjusted, drawback, free] };
+    const draft = evaluateTalentDraft(setup, enrollment, [adjusted.id, drawback.id, free.id]);
+    assert.deepEqual([...draft.pending.keys()], [free.id]);
+    assert.equal(draft.status.get(adjusted.id).reason, "NegativeCost");
+    const legacy = evaluateTalentDraft(setup, { ...enrollment, acquisitions: [{ nodeId: adjusted.id, points: null }] }, []);
+    assert.equal(legacy.status.get(adjusted.id).state, "acquired");
+  }
+});
+
 test("shared definitions support independent actors and undo only the purchased item", async t => {
   const definition = { name: "Leadership", uuid: "Item.leadership", type: "talent_tree", system: tree,
     ownership: { default: 2 }, testUserPermission: () => true };
@@ -133,7 +168,12 @@ test("shared definitions support independent actors and undo only the purchased 
   saveFailure.mock.restore();
   assert.equal(await purchaseTalents(first, definition.uuid, ["effort"], updatedSignature), undefined);
   assert.equal(first.items.size, 3);
-  second.items.set("existing", { id: "existing", name: "Existing trait", type: "advantage", system: {} });
+  const existing = { id: "existing", name: "Existing trait", type: "advantage", system: { points: 2 },
+    toObject() { return { type: this.type, name: this.name, system: this.system }; } };
+  second.items.set(existing.id, existing);
+  existing.system.points = -2;
+  assert.equal(await linkTalentItem(second, definition.uuid, "voice", "existing"), "NegativeCost");
+  existing.system.points = 2;
   assert.equal(await linkTalentItem(second, definition.uuid, "voice", "existing"), undefined);
   assert.equal(second.items.size, 1);
   assert.equal(await revokeTalent(second, definition.uuid, "voice"), undefined);
@@ -152,5 +192,18 @@ test("shared definitions support independent actors and undo only the purchased 
   assert.equal(second.records[0].acquisitions[0].level, 2);
   assert.equal(await adjustTalentBudget(second, definition.uuid, -2), undefined);
   assert.equal(await adjustTalentBudget(second, definition.uuid, -1), "InsufficientBudgetToRemove");
+  assert.equal(evaluateTalentDraft(definition.system, second.records[0], []).balance, 0);
+
+  const skill = { ...talent("riding", 1), level: 2, reward: {
+    name: "Riding", type: "skill", system: { points: 1, skill_level: -1, difficulty: "M", auto_points: true }
+  } };
+  definition.system = { ...tree, nodes: [ranked, skill] };
+  await adjustTalentBudget(second, definition.uuid, 8);
+  const skillDraft = evaluateTalentDraft(definition.system, second.records[0], [skill.id]);
+  assert.equal(await purchaseTalents(second, definition.uuid, [skill.id], talentPurchaseSignature("points", skillDraft.pending)), undefined);
+  const learned = second.items.find(item => item.name === "Riding");
+  assert.equal(learned.type, "skill");
+  assert.equal(learned.system.skill_level, 2);
+  assert.equal(learned.system.points, 8);
   assert.equal(evaluateTalentDraft(definition.system, second.records[0], []).balance, 0);
 });

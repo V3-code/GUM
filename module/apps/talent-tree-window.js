@@ -244,7 +244,7 @@ export class TalentTreeWindow extends Application {
     const prepared = prepareTalentReward(node);
     if (!prepared) return "InvalidTalent";
     const level = talentRewardLevel(prepared.reward);
-    const extraTags = level == null || level === "" ? [] : [{ label: t("Level"), value: level }];
+    const extraTags = prepared.reward.type === "skill" || level == null || level === "" ? [] : [{ label: t("Level"), value: level }];
     const tags = GumPreviewDialog.buildItemTags(prepared.reward, { characterPointCost: prepared.points, extraTags });
     await GumPreviewDialog.showItem(prepared.reward, { actor: this.actor, sendToChat: false, tags });
   }
