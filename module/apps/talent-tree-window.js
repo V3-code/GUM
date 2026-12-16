@@ -59,24 +59,28 @@ export class TalentTreeWindow extends Application {
     const ids = this.drafts.get(tree.uuid) || [];
     const plan = evaluateTalentDraft(tree.system, record, ids);
     const names = new Map(tree.system.nodes.map(node => [node.id, node.reward.name]));
-    const quantity = tree.system.mode === "quantity";
-    const units = this.#units(tree.system.mode);
+    const { mode } = tree.system;
+    const quantity = mode === "quantity";
+    const mixed = mode === "mixed";
+    const units = mixed ? t("ModeMixed") : this.#units(mode);
+    const thresholdLabel = mixed ? "ThresholdUpgrades" : quantity ? (this.equipment ? "ThresholdChoices" : "ThresholdQuantity") : "ThresholdPoints";
+    const budgets = Object.entries(plan.budgets).map(([budget, amounts]) => ({ budget, label: this.#units(budget), ...amounts }));
     const tiers = tree.system.tiers.map((tier, index) => {
       const nodes = tree.system.nodes.filter(node => node.tierId === tier.id);
       const { connections, laneCount } = layoutTalentTier(nodes);
       return {
         label: t("Tier", { number: index + 1 }), index,
-        threshold: tier.threshold ? t(quantity ? "ThresholdQuantity" : "ThresholdPoints", { amount: tier.threshold }) : t("StartingTier"),
+        threshold: tier.threshold ? t(thresholdLabel, { amount: tier.threshold }) : t("StartingTier"),
         laneSpace: laneCount * 9,
         nodes: nodes.map(node => {
           const status = plan.status.get(node.id);
-          const reason = this.#reason(status, units, names);
+          const reason = this.#reason(status, mode, names);
           const level = status.state === "acquired" ? status.level : node.level ?? talentRewardLevel(node.reward);
           const canLink = !this.equipment && game.user.isGM && status.state !== "acquired"
             && this.subject.items.some(item => item.type === node.reward.type && !equipmentAbilityOrigin(item));
           const requested = ids.includes(node.id);
           const points = quantity ? status.points : status.cost;
-          const price = this.equipment && status.cost != null ? this.#upgradePrice(tree.system.mode, status.cost)
+          const price = this.equipment && status.cost != null ? this.#upgradePrice(status.budget, status.cost, status.state === "acquired")
             : !this.equipment && points != null ? t("PointBadge", { points }) : null;
           const requirements = talentPrerequisiteIds(node);
           const stateLabel = t(`State.${status.state}`);
@@ -114,16 +118,18 @@ export class TalentTreeWindow extends Application {
       return { ...node, inspected: node.id === inspectedId, prerequisites: node.requirements.map(describe),
         dependents: outgoing.map(describe) };
     });
-    return { ...context, tree, tiers, units, drafted: plan.drafted, balance: plan.balance,
-      available: plan.balance + plan.drafted, canRemoveBudget: plan.balance + plan.drafted >= 1,
+    return { ...context, tree, tiers, units, mixed, budgets, canRemoveBudget: budgets.some(({ available }) => available >= 1),
+      budgetOptions: Object.fromEntries(budgets.map(({ budget, label }) => [budget, label])), budgetToAdjust: this.budgetToAdjust,
       hasDraft: ids.length > 0, valid: canBuy && plan.valid && plan.pending.size > 0,
       maxNodes: Math.max(1, ...tiers.map(tier => tier.nodes.length)), relationships,
       feedback: this.feedback, archived: record.acquisitions.filter(entry => !names.has(entry.nodeId)) };
   }
 
-  #reason(status, units, names) {
+  #reason(status, mode, names) {
     if (status.missing) return this.#requires(status.missing, names);
-    return status.reason ? t(status.reason, { units, amount: status.amount }) : "";
+    if (status.reason === "NeedsInvestment" && mode === "mixed") return t("NeedsUpgrades", { amount: status.amount });
+    const budget = status.reason === "NeedsBalance" ? status.budget ?? mode : mode;
+    return status.reason ? t(status.reason, { units: this.#units(budget), amount: status.amount }) : "";
   }
 
   #requires(ids, names) {
@@ -135,11 +141,13 @@ export class TalentTreeWindow extends Application {
   }
 
   #units(mode) {
-    return t(mode === "quantity" ? "Quantity" : this.equipment ? "UpgradeUnits" : "Points");
+    return t(mode === "quantity" ? "Quantity" : "Points");
   }
 
-  #upgradePrice(mode, points) {
-    return mode === "quantity" ? t("OneChoice") : t("UpgradeCost", { points });
+  #upgradePrice(budget, amount, acquired = false) {
+    const price = budget === "quantity" ? amount === 1 ? t("OneChoice") : t("ChoiceCost", { amount })
+      : t("PointBadge", { points: amount });
+    return acquired ? t("PaidUpgradeCost", { price }) : price;
   }
 
   activateListeners(html) {
@@ -260,7 +268,9 @@ export class TalentTreeWindow extends Application {
     if (action === "grant" || action === "remove-budget") {
       const amount = Number(this.element.find("[name=talent-budget]").val());
       if (!Number.isSafeInteger(amount) || amount <= 0) return "InvalidGrant";
-      return adjustTalentBudget(this.subject, uuid, action === "grant" ? amount : -amount);
+      const budget = tree.system.mode === "mixed" ? this.element.find("[name=talent-budget-kind]").val() : tree.system.mode;
+      this.budgetToAdjust = budget;
+      return adjustTalentBudget(this.subject, uuid, action === "grant" ? amount : -amount, budget);
     }
     if (action === "link" && !this.equipment && game.user.isGM) {
       const node = tree.system.nodes.find(entry => entry.id === id);
@@ -297,24 +307,25 @@ export class TalentTreeWindow extends Application {
         if (status?.state === "available" && !findEquivalentTalentItem(this.subject, node)) this.drafts.set(uuid, [...drafts, id]);
         else if (status) this.feedback = status.state === "available" ? t(!this.equipment ? "EquivalentItem" : node.reward.type === "effect" ? "EquivalentEquipmentEffect"
           : EQUIPMENT_ABILITY_TYPES.includes(node.reward.type) ? "EquivalentEquipmentAbility" : "EquivalentEquipmentModifier")
-          : this.#reason(status, this.#units(tree.system.mode),
+          : this.#reason(status, tree.system.mode,
             new Map(tree.system.nodes.map(entry => [entry.id, entry.reward.name]))) || t(`State.${status.state}`);
       }
       return;
     }
     if (action === "buy" && plan.valid && plan.pending.size) {
-      const items = [...plan.pending.values()].map(({ reward, points, effect, ability }) => {
+      const items = [...plan.pending.values()].map(({ reward, points, effect, ability, payment }) => {
         const level = talentRewardLevel(reward);
         const details = [reward.name];
         if (level != null && level !== "") details.push(`${t("Level")} ${level}`);
         if (effect) details.push(t(`UpgradeTrigger.${effect.trigger}`));
         if (ability) details.push(t("UpgradeTrigger.equipped"));
-        if (points != null) details.push(this.equipment ? this.#upgradePrice(tree.system.mode, points) : t("PointBadge", { points }));
+        if (payment) details.push(this.#upgradePrice(payment.budget, payment.amount));
+        else if (points != null) details.push(t("PointBadge", { points }));
         return `<li>${escape(details.join(" · "))}</li>`;
       }).join("");
-      const units = this.#units(tree.system.mode);
-      const review = t("ReviewSpend", { amount: plan.drafted, units, balance: plan.balance });
-      const confirmed = await Dialog.confirm({ title: t("Review"), content: `<p>${escape(review)}</p><ul>${items}</ul>`, defaultYes: false });
+      const review = Object.entries(plan.budgets).map(([budget, { drafted, balance }]) =>
+        `<p>${escape(t("ReviewSpend", { amount: drafted, units: this.#units(budget), balance }))}</p>`).join("");
+      const confirmed = await Dialog.confirm({ title: t("Review"), content: `${review}<ul>${items}</ul>`, defaultYes: false });
       if (!confirmed) return;
       const error = await purchaseTalents(this.subject, uuid, drafts, talentPurchaseSignature(tree.system.mode, plan.pending));
       if (!error) this.drafts.delete(uuid);

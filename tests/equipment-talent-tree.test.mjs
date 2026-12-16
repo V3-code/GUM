@@ -14,14 +14,14 @@ import {
 
 const tiers = [{ id: "base", threshold: 0 }, { id: "second", threshold: 1 }];
 const nodes = [
-  { id: "reinforcement", tierId: "base", points: 1, level: 2, sourceUuid: "Item.reinforcement", reward: {
-    type: "eqp_modifier", name: "Reinforcement", system: { level: 1, enabled: false, adjustment_schema: 1,
+  { id: "reinforcement", tierId: "base", points: 99, level: 2, sourceUuid: "Item.reinforcement", reward: {
+    type: "eqp_modifier", name: "Reinforcement", system: { level: 1, points: 1, enabled: false, adjustment_schema: 1,
       cost_adjustment_data: { expression: "+0.5 CF", stage: "base" },
       features_data: { dr: { id: "dr", type: "equipment_dr", location: "all", operation: "add", value: 1, per_level: true } }
     }
   } },
   { id: "lining", tierId: "second", points: 2, level: 1, sourceUuid: "Item.lining", requires: ["reinforcement"], reward: {
-    type: "eqp_modifier", name: "Lining", system: {
+    type: "eqp_modifier", name: "Lining", system: { points: 2,
       features_data: { effect: { id: "effect", type: "granted_effect", effect_uuid: "Item.warmth", effect_domain: "wearer", lifecycle: "while_equipped" } }
     }
   } }
@@ -54,7 +54,9 @@ function equipment(uuid, stored) {
 test("equipment trees price native modifiers independently of their cost factor", () => {
   assert.equal(validateTalentDefinition(tiers, nodes), "UnsupportedReward");
   assert.equal(validateTalentDefinition(tiers, nodes, "equipment"), null);
-  assert.equal(validateTalentDefinition(tiers, [{ ...nodes[0], points: -1 }], "equipment"), "InvalidUpgradePrice");
+  const negative = { ...nodes[0], reward: { ...nodes[0].reward, system: { points: -1 } } };
+  assert.equal(validateTalentDefinition(tiers, [negative], "equipment"), "NegativeEquipmentPoints");
+  assert.equal(validateTalentDefinition(tiers, [{ ...nodes[0], choices: 0 }], "equipment", "quantity"), "InvalidChoiceWeight");
   const selected = ["reinforcement", "lining"];
   const enrollment = { grants: { points: 3, quantity: 2 }, acquisitions: [] };
   const points = evaluateTalentDraft(tree.system, enrollment, selected);
@@ -204,11 +206,14 @@ test("equipment grants preserve native ability definitions and price cursed gear
     { id: "ward", level: 2, reward: { type: "advantage", name: "Ward", system: { can_level: true, level: 1, points_per_level: 3 } } },
     { id: "curse", reward: { type: "disadvantage", name: "Curse", system: { points: -10, passiveEffects: { curse: { effectUuid: "Item.curse" } } } } }
   ].map(node => ({ ...node, points: 1, tierId: "base" }));
-  const definition = { ...tree.system, nodes: rewards };
-  assert.equal(validateTalentDefinition(tiers, rewards, "equipment"), null);
+  rewards[3].budget = "quantity";
+  rewards[3].choices = 2;
+  const definition = { ...tree.system, mode: "mixed", nodes: rewards };
+  assert.equal(validateTalentDefinition(tiers, rewards, "equipment", "mixed"), null);
   assert.equal(validateTalentDefinition(tiers, [rewards[3]]), "UnsupportedReward");
-  const plan = evaluateTalentDraft(definition, { grants: { points: 4 }, acquisitions: [] }, rewards.map(node => node.id));
-  assert.equal(plan.drafted, 4);
+  const plan = evaluateTalentDraft(definition, { grants: { points: 20, quantity: 2 }, acquisitions: [] }, rewards.map(node => node.id));
+  assert.equal(plan.budgets.points.drafted, 20);
+  assert.equal(plan.budgets.quantity.drafted, 2);
   assert.deepEqual([...plan.pending.values()].map(entry => entry.itemPoints), [1, 13, 6, -10]);
   assert.equal(evaluateTalentDraft({ ...definition, mode: "quantity" }, { grants: { quantity: 1 } }, ["bolt"]).status.get("bolt").itemPoints, 13);
   const light = plan.pending.get("light").reward.system;
@@ -250,7 +255,7 @@ test("equipment abilities follow equip, transfer and undo, and spend the origina
   Object.assign(ring.system, { uses_mode: "charges", max_uses: 3, current_uses: 0 });
   const first = wearer("Actor.a", ring);
   await enrollInTalentTree(ring, definition.uuid);
-  await adjustTalentBudget(ring, definition.uuid, 1);
+  await adjustTalentBudget(ring, definition.uuid, 2);
   const draft = evaluateTalentDraft(definition.system, talentEnrollments(ring)[0], ["light"]);
   assert.equal(await purchaseTalents(ring, definition.uuid, ["light"], talentPurchaseSignature("points", draft.pending)), undefined);
   assert.equal(talentEnrollments(ring)[0].acquisitions[0].itemPoints, 2);
@@ -283,4 +288,45 @@ test("equipment abilities follow equip, transfer and undo, and spend the origina
   assert.equal(await revokeTalent(moved, definition.uuid, "light"), undefined);
   await syncEquipmentAbilities(second);
   assert.equal(second.items.size, 1);
+});
+
+test("weighted choices and native points open mixed tiers by number acquired and refund the recorded currency", async t => {
+  let id = 0;
+  const effectItem = { name: "Ward", type: "effect", system: { actions: [{ id: "ht", type: "attribute" }] } };
+  const effectNode = { id: "ward", tierId: "third", sourceUuid: "Item.ward", points: 4, reward: effectItem };
+  const mixedNodes = [{ ...nodes[0], budget: "quantity", choices: 3 }, ...nodes.slice(1), effectNode];
+  const mixedTiers = [...tiers, { id: "third", threshold: 2 }];
+  const definition = { ...tree, system: { ...tree.system, mode: "mixed", nodes: mixedNodes, tiers: mixedTiers } };
+  globalThis.foundry = { utils: { deepClone: structuredClone, randomID: () => `upgrade${++id}` } };
+  globalThis.fromUuid = async uuid => uuid === definition.uuid ? definition : effectItem;
+  globalThis.game = { user: { isGM: true }, gum: { getEffectActions: system => system.actions } };
+  t.after(() => { for (const key of ["foundry", "fromUuid", "game"]) delete globalThis[key]; });
+  const armor = equipment("Actor.a.Item.mixed");
+  assert.equal(validateTalentDefinition(mixedTiers, mixedNodes, "equipment", "mixed"), null);
+  await enrollInTalentTree(armor, definition.uuid);
+  assert.equal(await adjustTalentBudget(armor, definition.uuid, 3), "InvalidGrant");
+  await adjustTalentBudget(armor, definition.uuid, 6, "points");
+  await adjustTalentBudget(armor, definition.uuid, 3, "quantity");
+  const record = talentEnrollments(armor)[0];
+  const first = evaluateTalentDraft(definition.system, record, ["reinforcement"]);
+  assert.equal(first.status.get("ward").reason, "NeedsInvestment");
+  assert.equal(first.status.get("ward").amount, 1);
+  const ids = ["reinforcement", "lining", "ward"];
+  const plan = evaluateTalentDraft(definition.system, record, ids);
+  assert.equal(plan.valid, true);
+  assert.equal(plan.budgets.points.drafted, 6);
+  assert.equal(plan.budgets.quantity.drafted, 3);
+  assert.equal(await purchaseTalents(armor, definition.uuid, ids, talentPurchaseSignature("mixed", plan.pending)), undefined);
+  assert.equal(await adjustTalentBudget(armor, definition.uuid, -1, "quantity"), "InsufficientBudgetToRemove");
+  assert.equal(await revokeTalent(armor, definition.uuid, "ward"), undefined);
+  const after = evaluateTalentDraft(definition.system, talentEnrollments(armor)[0], []);
+  assert.equal(after.budgets.points.available, 4);
+  assert.equal(after.budgets.quantity.available, 0);
+
+  const legacy = { grants: { points: 5, quantity: 3 }, definition: { system: { mode: "points" } },
+    acquisitions: [{ nodeId: "reinforcement", points: 5 }] };
+  const historic = evaluateTalentDraft(definition.system, legacy, []);
+  assert.equal(historic.budgets.points.spent, 5);
+  assert.equal(historic.budgets.quantity.available, 3);
+  assert.equal(historic.status.get("reinforcement").budget, "points");
 });

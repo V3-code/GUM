@@ -1,5 +1,5 @@
 const demoId = "leadership-v1";
-const armorDemoId = "armor-upgrades-v1";
+const armorDemoId = "armor-upgrades-v2";
 const creating = new Map();
 
 export function createLeadershipTree() {
@@ -82,7 +82,7 @@ async function buildLeadershipTree() {
 async function buildArmorUpgradeTree() {
   const pt = game.i18n.lang.startsWith("pt");
   const label = (portuguese, english) => pt ? portuguese : english;
-  const title = label("Aperfeiçoamentos de Armadura", "Armor Upgrades");
+  const title = label("Aperfeiçoamentos de Armadura · Valor dos Itens", "Armor Upgrades · Item Values");
   const folder = await Folder.create({ name: title, type: "Item", color: "#8c6c35" });
   const created = [];
   const ownership = { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER };
@@ -114,7 +114,7 @@ async function buildArmorUpgradeTree() {
       const source = await Item.create({
         name: entry.name, type: "eqp_modifier", img: `icons/svg/${entry.icon}.svg`, folder: folder.id, ownership,
         system: {
-          description: `<p>${entry.description}</p>`, enabled: true, level: 1, adjustment_schema: 1,
+          description: `<p>${entry.description}</p>`, enabled: true, level: 1, points: entry.points, adjustment_schema: 1,
           cost_adjustment: entry.cost ?? "0 CF", cost_factor: entry.cost ? 0.5 : 0, weight_mod: entry.weight ?? "x1",
           cost_adjustment_data: { expression: entry.cost ?? "0 CF", stage: "base" },
           weight_adjustment_data: { expression: entry.weight ?? "x1", stage: entry.weight?.endsWith("%") ? "original" : "final" },
@@ -123,7 +123,7 @@ async function buildArmorUpgradeTree() {
       });
       created.push(source.id);
       const { name, type, img, system } = source.toObject();
-      nodes.push({ id: entry.id, tierId: entry.tierId, requires: entry.requires ?? [], level: 1, points: entry.points,
+      nodes.push({ id: entry.id, tierId: entry.tierId, requires: entry.requires ?? [], level: 1,
         sourceUuid: source.uuid, reward: { name, type, img, system } });
     }
     return await Item.create({

@@ -33,11 +33,16 @@
     <section class="talent-heading">
       <img src="{{tree.img}}" alt="">
       <div class="talent-heading-name"><h2>{{tree.name}}</h2><span>{{units}}</span></div>
-      <dl>
-        <div><dt>{{localize "GUM.Talents.Available"}}</dt><dd>{{available}}</dd></div>
-        <div><dt>{{localize "GUM.Talents.Draft"}}</dt><dd>{{drafted}}</dd></div>
-        <div><dt>{{localize "GUM.Talents.AfterConfirm"}}</dt><dd>{{balance}}</dd></div>
-      </dl>
+      <div class="talent-budget-summary">
+        {{#each budgets}}
+        <dl aria-label="{{label}}">
+          {{#if @root.mixed}}<div class="talent-budget-unit"><dt>{{label}}</dt></div>{{/if}}
+          <div><dt>{{localize "GUM.Talents.Available"}}</dt><dd>{{available}}</dd></div>
+          <div><dt>{{localize "GUM.Talents.Draft"}}</dt><dd>{{drafted}}</dd></div>
+          <div><dt>{{localize "GUM.Talents.AfterConfirm"}}</dt><dd>{{balance}}</dd></div>
+        </dl>
+        {{/each}}
+      </div>
     </section>
     <div class="talent-workspace">
     <div class="talent-tree-scroll">
@@ -112,6 +117,7 @@
       {{#if library}}
         {{#if canDetach}}<button type="button" data-talent-action="detach-library-tree">{{localize "GUM.Talents.DetachUpgradeTree"}}</button>{{/if}}
       {{else}}
+      {{#if mixed}}<select name="talent-budget-kind" aria-label="{{localize 'GUM.Talents.PaymentBudget'}}">{{selectOptions budgetOptions selected=budgetToAdjust}}</select>{{/if}}
       <input name="talent-budget" type="number" min="1" step="1" value="1" aria-label="{{localize 'GUM.Talents.BudgetAmount'}}">
       <button type="button" data-talent-action="grant" title="{{localize 'GUM.Talents.Grant'}}" aria-label="{{localize 'GUM.Talents.Grant'}}"><i class="fas fa-plus" aria-hidden="true"></i> <span>{{localize "GUM.Talents.Grant"}}</span></button>
       <button type="button" data-talent-action="remove-budget" title="{{localize 'GUM.Talents.RemoveBudget'}}" aria-label="{{localize 'GUM.Talents.RemoveBudget'}}" {{#unless canRemoveBudget}}disabled{{/unless}}><i class="fas fa-minus" aria-hidden="true"></i> <span>{{localize "GUM.Talents.RemoveBudget"}}</span></button>

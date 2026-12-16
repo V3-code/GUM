@@ -1,4 +1,4 @@
-import { canRevokeTalent, evaluateTalentDraft, hasNegativeTalentCost, TALENT_REWARD_TYPES, talentBudgetSpent, talentPrerequisiteIds, talentRewardLevel } from "../utils/talent-tree.mjs";
+import { canRevokeTalent, equipmentAcquisitionPayment, evaluateTalentDraft, hasNegativeTalentCost, TALENT_REWARD_TYPES, talentBudgetModes, talentBudgetSpent, talentPrerequisiteIds, talentRewardLevel } from "../utils/talent-tree.mjs";
 import { buildEquipmentModifierAttachment } from "../utils/equipment-modifier-attachment.mjs";
 import { buildEquipmentUpgradeEffectAttachment, EQUIPMENT_UPGRADE_DAMAGE_TRIGGER, findEquipmentUpgradeEffect, prepareEquipmentUpgradeEffect } from "../utils/equipment-upgrade-effect.mjs";
 import { isPersistentStateEffectAction } from "../utils/state-effect-groups.mjs";
@@ -111,7 +111,7 @@ export function detachLibraryEquipmentTree(item, uuid) {
   });
 }
 
-export function adjustTalentBudget(actor, uuid, amount) {
+export function adjustTalentBudget(actor, uuid, amount, budget) {
   return mutate(actor, async records => {
     if (!game.user.isGM) return "NoPermission";
     if (talentScope(actor) === "equipment" && actor.parent?.documentName !== "Actor") return "LibraryUpgradeTree";
@@ -119,10 +119,11 @@ export function adjustTalentBudget(actor, uuid, amount) {
     const record = records.find(entry => entry.uuid === uuid);
     const tree = record && await getEnrolledTalentTree(actor, record);
     if (!tree) return "TreeUnavailable";
-    const mode = tree.system.mode;
+    const mode = budget ?? tree.system.mode;
+    if (!talentBudgetModes(tree.system.mode).includes(mode)) return "InvalidGrant";
     const total = (record.grants[mode] || 0) + amount;
     if (!Number.isSafeInteger(total)) return "InvalidGrant";
-    if (amount < 0 && total < talentBudgetSpent(mode, record)) return "InsufficientBudgetToRemove";
+    if (amount < 0 && total < talentBudgetSpent(mode, record, tree.system)) return "InsufficientBudgetToRemove";
     record.grants[mode] = total;
     if (talentScope(actor) === "equipment") saveEquipmentDefinition(record, tree);
     await actor.setFlag("gum", "talentTrees", records);
@@ -152,6 +153,8 @@ function equivalentEquipmentModifier(modifier, node) {
 }
 
 function saveEquipmentDefinition(record, tree) {
+  // Freeze the currency of older purchases before replacing the stored definition.
+  for (const entry of record.acquisitions) entry.payment ??= equipmentAcquisitionPayment(entry, record, tree.system.mode);
   const source = tree.toObject?.() ?? tree;
   record.definition = foundry.utils.deepClone({ uuid: tree.uuid, name: source.name, img: source.img, system: source.system });
 }
@@ -161,10 +164,10 @@ async function purchaseEquipmentUpgrades(item, tree, records, record, pending, n
   const modifiers = Object.values(item.system.eqp_modifiers || {});
   const effectLists = { stateEffectGroups: { ...item.system.stateEffectGroups }, onDamageEffects: { ...item.system.onDamageEffects } };
   const changes = {};
-  for (const [nodeId, { reward, points, itemPoints, effect, ability }] of pending) {
+  for (const [nodeId, { reward, points, itemPoints, effect, ability, payment }] of pending) {
     const node = nodes.get(nodeId);
     const id = foundry.utils.randomID();
-    const acquisition = { nodeId, name: reward.name, points, requires: talentPrerequisiteIds(node) };
+    const acquisition = { nodeId, name: reward.name, points, payment, requires: talentPrerequisiteIds(node) };
     if (ability) {
       if (installedEquipmentAbility(records, node)) return "EquivalentEquipmentAbility";
       acquisition.ability = { ...ability, id, sourceUuid: node.sourceUuid, reward };

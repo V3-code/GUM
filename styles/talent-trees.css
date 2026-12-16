@@ -100,8 +100,10 @@
   overflow-wrap: anywhere;
 }
 .talent-heading-name > span, .talent-heading dt { color: var(--talent-muted); font-size: 11px; }
-.talent-heading dl { display: flex; align-items: stretch; margin: 0 0 0 auto; text-align: center; }
+.talent-budget-summary { display: grid; gap: 6px; margin-inline-start: auto; }
+.talent-heading dl { display: flex; align-items: stretch; justify-content: flex-end; margin: 0; text-align: center; }
 .talent-heading dl > div { min-width: 78px; padding: 0 10px; border-inline-start: 1px solid var(--talent-line); }
+.talent-heading dl > .talent-budget-unit { display: grid; place-items: center; border: 0; min-width: 60px; text-transform: capitalize; font-weight: 700; }
 .talent-heading dd { margin: 3px 0 0; color: var(--talent-edge-incoming); font: 700 19px/1 var(--gum-font-condensed, sans-serif); font-variant-numeric: tabular-nums; }
 
 .talent-workspace { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; min-height: 0; overflow: hidden; }
@@ -182,6 +184,7 @@
 .talent-gm-controls, .talent-footer { padding: 7px 15px; background: var(--talent-surface); border-top: 1px solid var(--talent-line); flex-wrap: wrap; }
 .talent-gm-controls button:first-child { margin-inline-end: auto; }
 .talent-gm-controls input { width: 62px; height: 30px; margin: 0; border: 1px solid var(--talent-line); border-radius: 5px; background: var(--talent-bg); color: var(--talent-ink); }
+.talent-gm-controls select { height: 30px; border: 1px solid var(--talent-line); background: var(--talent-bg); color: var(--talent-ink); }
 .talent-footer { justify-content: flex-end; }
 .talent-footer [role="status"] { flex: 1 1 145px; color: var(--talent-muted); font-size: 12px; }
 .talent-footer [role="status"]:empty { min-height: 0; }
@@ -204,7 +207,7 @@
 
 @container talent-window (max-width: 475px) {
   .talent-heading { flex-wrap: wrap; }
-  .talent-heading dl { flex: 0 0 100%; margin: 0; }
+  .talent-budget-summary { flex: 0 0 100%; margin: 0; }
   .talent-heading dl > div { flex: 1; min-width: 0; }
   .talent-heading dl > div:first-child { border-inline-start: 0; }
   .talent-board { --talent-node-width: 108px; --talent-node-gap: 16px; }
