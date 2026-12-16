@@ -1,14 +1,16 @@
 import { calculateItemTraitCost } from "./trait-cost.mjs";
 import { calculateAbilityPoints } from "./relative-skill-points.mjs";
+import { prepareEquipmentUpgradeEffect } from "./equipment-upgrade-effect.mjs";
 
 export const TALENT_REWARD_TYPES = ["advantage", "skill", "spell", "power"];
-const EQUIPMENT_REWARD_TYPES = ["eqp_modifier"];
+const EQUIPMENT_REWARD_TYPES = ["eqp_modifier", "effect"];
 
 export function talentRewardTypes(scope) {
   return scope === "equipment" ? EQUIPMENT_REWARD_TYPES : TALENT_REWARD_TYPES;
 }
 
 export function talentRewardLevel(reward) {
+  if (reward.type === "effect") return null;
   if (reward.type === "eqp_modifier") return reward.system.level ?? 1;
   return reward.type === "advantage" || reward.system.can_level ? reward.system.level : reward.system.skill_level;
 }
@@ -19,8 +21,13 @@ export function prepareTalentReward(node, scope = "actor") {
   const system = reward.system;
   if (scope === "equipment") {
     const points = node.points ?? 1;
+    if (!Number.isSafeInteger(points) || points < 0) return null;
+    if (reward.type === "effect") {
+      const effect = prepareEquipmentUpgradeEffect(node);
+      return effect ? { reward, points, effect } : null;
+    }
     const level = node.level ?? Number(system.level ?? 1);
-    if (!Number.isSafeInteger(points) || points < 0 || !Number.isSafeInteger(level) || level < 0) return null;
+    if (!Number.isSafeInteger(level) || level < 0) return null;
     system.level = level;
     system.enabled = true;
     return { reward, points };
@@ -91,6 +98,7 @@ export function validateTalentDefinition(tiers, nodes, scope = "actor") {
     if (!talentRewardTypes(scope).includes(node.reward?.type)) return scope === "equipment" ? "UnsupportedEquipmentReward" : "UnsupportedReward";
     if (!positions.has(node.tierId) || (node.level != null && !Number.isFinite(node.level))) return "InvalidTalent";
     if (scope === "equipment") {
+      if (node.reward.type === "effect" && !prepareEquipmentUpgradeEffect(node)) return "InvalidUpgradeEffect";
       if (!prepareTalentReward(node, scope)) return "InvalidUpgradePrice";
     } else if (hasNegativeTalentCost(node)) return "NegativeCost";
     for (const id of talentPrerequisiteIds(node)) {
@@ -121,7 +129,7 @@ export function evaluateTalentDraft(tree, enrollment, selectedIds) {
     const cost = prepared && !prepared.negativeCost ? (mode === "quantity" ? 1 : prepared.points) : null;
     if (acquired.has(node.id)) {
       const entry = acquired.get(node.id);
-      return { state: "acquired", cost: entry.waived ? 0 : talentUnits(mode, entry), points: entry.waived ? prepared?.points : entry.points, level: entry.level };
+      return { state: "acquired", cost: entry.waived ? 0 : talentUnits(mode, entry), points: entry.waived ? prepared?.points : entry.points, level: entry.level, effect: entry.effect };
     }
     const price = { cost, points: prepared?.points };
     if (pending.has(node.id)) return { state: "selected", ...price };

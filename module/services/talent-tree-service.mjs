@@ -1,5 +1,7 @@
 import { canRevokeTalent, evaluateTalentDraft, hasNegativeTalentCost, TALENT_REWARD_TYPES, talentBudgetSpent, talentPrerequisiteIds, talentRewardLevel } from "../utils/talent-tree.mjs";
 import { buildEquipmentModifierAttachment } from "../utils/equipment-modifier-attachment.mjs";
+import { buildEquipmentUpgradeEffectAttachment, EQUIPMENT_UPGRADE_DAMAGE_TRIGGER, findEquipmentUpgradeEffect, prepareEquipmentUpgradeEffect } from "../utils/equipment-upgrade-effect.mjs";
+import { isPersistentStateEffectAction } from "../utils/state-effect-groups.mjs";
 
 const mutations = new Map();
 const treeType = "talent_tree";
@@ -17,8 +19,16 @@ export function isSingleTalentEquipment(item) {
   return item.parent?.documentName === "Actor" && Number(item.system?.quantity ?? 1) === 1;
 }
 
+export function canConfigureTalentEquipment(item) {
+  return game.user.isGM && !item.parent && (!item.pack || !game.packs.get(item.pack)?.locked);
+}
+
 export function equipmentTalentOwnsModifier(item, modifierId) {
   return talentEnrollments(item).some(record => record.acquisitions.some(entry => entry.modifierId === modifierId));
+}
+
+export function equipmentTalentOwnsEffect(item, collection, id) {
+  return talentEnrollments(item).some(record => record.acquisitions.some(entry => entry.effectLink?.collection === collection && entry.effectLink.id === id));
 }
 
 export function hasEquipmentTalentUpgrades(item) {
@@ -70,7 +80,7 @@ export function enrollInTalentTree(actor, uuid) {
     const tree = await getTalentTree(uuid);
     const equipment = talentScope(actor) === "equipment";
     if (!tree || treeScope(tree) !== talentScope(actor) || (!game.user.isGM && !tree.system.selfEnroll)) return "TreeUnavailable";
-    if (equipment && !isSingleTalentEquipment(actor)) return "SingleEquipment";
+    if (equipment && !isSingleTalentEquipment(actor) && !canConfigureTalentEquipment(actor)) return "SingleEquipment";
     if (records.some(entry => entry.uuid === uuid)) return;
     if (game.user.isGM && !equipment) {
       const observer = CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER;
@@ -90,9 +100,20 @@ export function enrollInTalentTree(actor, uuid) {
   });
 }
 
+export function detachLibraryEquipmentTree(item, uuid) {
+  return mutate(item, async records => {
+    if (talentScope(item) !== "equipment" || !canConfigureTalentEquipment(item)) return "NoPermission";
+    const record = records.find(entry => entry.uuid === uuid);
+    if (!record) return "TreeUnavailable";
+    if (record.acquisitions.length || Object.values(record.grants).some(Boolean)) return "UpgradeTreeHasProgress";
+    await item.setFlag("gum", "talentTrees", records.filter(entry => entry.uuid !== uuid));
+  });
+}
+
 export function adjustTalentBudget(actor, uuid, amount) {
   return mutate(actor, async records => {
     if (!game.user.isGM) return "NoPermission";
+    if (talentScope(actor) === "equipment" && actor.parent?.documentName !== "Actor") return "LibraryUpgradeTree";
     if (!Number.isSafeInteger(amount) || amount === 0) return "InvalidGrant";
     const record = records.find(entry => entry.uuid === uuid);
     const tree = record && await getEnrolledTalentTree(actor, record);
@@ -109,6 +130,7 @@ export function adjustTalentBudget(actor, uuid, amount) {
 
 export function findEquivalentTalentItem(actor, node) {
   if (talentScope(actor) === "equipment") {
+    if (node.reward.type === "effect") return findEquipmentUpgradeEffect(actor, prepareEquipmentUpgradeEffect(node));
     return Object.values(actor.system.eqp_modifiers || {}).find(modifier => equivalentEquipmentModifier(modifier, node));
   }
   return actor.items.find(item => item.type === node.reward.type && (
@@ -128,17 +150,33 @@ function saveEquipmentDefinition(record, tree) {
 }
 
 async function purchaseEquipmentUpgrades(item, tree, records, record, pending, nodes) {
-  if (!isSingleTalentEquipment(item)) return "SingleEquipment";
+  if (!isSingleTalentEquipment(item)) return item.parent ? "SingleEquipment" : "LibraryUpgradeTree";
   const modifiers = Object.values(item.system.eqp_modifiers || {});
+  const effectLists = { stateEffectGroups: { ...item.system.stateEffectGroups }, onDamageEffects: { ...item.system.onDamageEffects } };
   const changes = {};
-  for (const [nodeId, { reward, points }] of pending) {
+  for (const [nodeId, { reward, points, effect }] of pending) {
     const node = nodes.get(nodeId);
-    if (modifiers.some(modifier => equivalentEquipmentModifier(modifier, node))) return "EquivalentEquipmentModifier";
     const id = foundry.utils.randomID();
-    const modifier = buildEquipmentModifierAttachment(reward, id, node.sourceUuid);
-    modifiers.push(modifier);
-    changes[`system.eqp_modifiers.${id}`] = modifier;
-    record.acquisitions.push({ nodeId, modifierId: id, name: reward.name, level: reward.system.level, points, requires: talentPrerequisiteIds(node) });
+    const acquisition = { nodeId, name: reward.name, points, requires: talentPrerequisiteIds(node) };
+    if (effect) {
+      if (findEquipmentUpgradeEffect({ system: effectLists }, effect)) return "EquivalentEquipmentEffect";
+      const source = await fromUuid(effect.effectUuid).catch(() => null);
+      if (source?.type !== "effect") return "MissingUpgradeEffect";
+      if (effect.trigger !== EQUIPMENT_UPGRADE_DAMAGE_TRIGGER
+        && !game.gum.getEffectActions(source.system).some(isPersistentStateEffectAction)) return "UpgradeEffectNeedsPersistentAction";
+      const { collection, data } = buildEquipmentUpgradeEffectAttachment(effect, reward, id);
+      effectLists[collection][id] = data;
+      changes[`system.${collection}.${id}`] = data;
+      acquisition.effectLink = { collection, id };
+      acquisition.effect = effect;
+    } else {
+      if (modifiers.some(modifier => equivalentEquipmentModifier(modifier, node))) return "EquivalentEquipmentModifier";
+      const modifier = buildEquipmentModifierAttachment(reward, id, node.sourceUuid);
+      modifiers.push(modifier);
+      changes[`system.eqp_modifiers.${id}`] = modifier;
+      Object.assign(acquisition, { modifierId: id, level: reward.system.level });
+    }
+    record.acquisitions.push(acquisition);
   }
   saveEquipmentDefinition(record, tree);
   await item.update({ ...changes, "flags.gum.talentTrees": records });
@@ -212,8 +250,13 @@ export function revokeTalent(actor, uuid, nodeId) {
     if (!tree || !acquisition) return "TreeUnavailable";
     if (!canRevokeTalent(tree.system, record, nodeId)) return "DependentTalent";
     if (talentScope(actor) === "equipment") {
+      if (actor.parent?.documentName !== "Actor") return "LibraryUpgradeTree";
       const changes = {};
       if (actor.system.eqp_modifiers?.[acquisition.modifierId]) changes[`system.eqp_modifiers.-=${acquisition.modifierId}`] = null;
+      const effect = acquisition.effectLink;
+      if (effect && ["stateEffectGroups", "onDamageEffects"].includes(effect.collection) && actor.system[effect.collection]?.[effect.id]) {
+        changes[`system.${effect.collection}.-=${effect.id}`] = null;
+      }
       record.acquisitions = record.acquisitions.filter(entry => entry.nodeId !== nodeId);
       saveEquipmentDefinition(record, tree);
       await actor.update({ ...changes, "flags.gum.talentTrees": records });

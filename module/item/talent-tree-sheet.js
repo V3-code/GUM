@@ -1,4 +1,6 @@
 import { hasNegativeTalentCost, prepareTalentReward, talentRewardTypes, talentPrerequisiteIds, talentPrerequisiteOptions, validateTalentDefinition } from "../utils/talent-tree.mjs";
+import { EQUIPMENT_UPGRADE_ATTACK_TYPES, EQUIPMENT_UPGRADE_DAMAGE_TRIGGER, EQUIPMENT_UPGRADE_EFFECT_TRIGGERS } from "../utils/equipment-upgrade-effect.mjs";
+import { isPersistentStateEffectAction, STATE_EFFECT_MODES } from "../utils/state-effect-groups.mjs";
 
 const { ItemSheet } = foundry.appv1.sheets;
 const t = key => game.i18n.localize(`GUM.Talents.${key}`);
@@ -32,13 +34,18 @@ export class TalentTreeSheet extends ItemSheet {
       canChangeScope: !system.nodes.length && !this.item.system.nodes?.length,
       scopes: { actor: t("ActorScope"), equipment: t("EquipmentScope") },
       modes: { points: t("Points"), quantity: t("Quantity") },
+      effectTriggers: Object.fromEntries(EQUIPMENT_UPGRADE_EFFECT_TRIGGERS.map(trigger => [trigger, t(`UpgradeTrigger.${trigger}`)])),
+      attackTypes: Object.fromEntries(EQUIPMENT_UPGRADE_ATTACK_TYPES.map(type => [type, t(`UpgradeAttackType.${type}`)])),
       tiers: system.tiers.map((tier, index) => ({
         ...tier, number: index + 1,
         nodes: system.nodes.filter(node => node.tierId === tier.id).map(node => {
           const alternatives = talentPrerequisiteOptions(node, system.tiers, system.nodes);
+          const isEffect = node.reward.type === "effect";
+          const effect = { trigger: STATE_EFFECT_MODES.EQUIPPED, attackType: "all", minInjury: 1, chance: 100, ...node.effect };
           return {
             ...node, cost: this.#cost(node), upgradePoints: node.points ?? 1, hasAlternatives: alternatives.length > 0,
-            hasLevel: node.reward.type !== "advantage" || node.reward.system.can_level || node.level != null,
+            isEffect, effect, damageTrigger: effect.trigger === EQUIPMENT_UPGRADE_DAMAGE_TRIGGER,
+            hasLevel: !isEffect && (node.reward.type !== "advantage" || node.reward.system.can_level || node.level != null),
             levelLabel: t(equipment || node.reward.type === "advantage" || node.reward.system.can_level ? "Level" : "RelativeLevel"),
             prerequisites: talentPrerequisiteIds(node).map(id => ({ id, name: names.get(id) || id })),
             alternatives: Object.fromEntries(alternatives.map(other => [other.id, other.reward.name]))
@@ -71,6 +78,16 @@ export class TalentTreeSheet extends ItemSheet {
       if (level !== undefined) node.level = level === "" ? null : Number(level);
       const points = form.elements[`points-${node.id}`]?.value;
       if (points !== undefined) node.points = points === "" ? 1 : Number(points);
+      const trigger = form.elements[`effect-trigger-${node.id}`]?.value;
+      if (trigger) {
+        node.effect = { ...node.effect, trigger };
+        const attack = form.elements[`effect-attack-${node.id}`];
+        if (attack) Object.assign(node.effect, {
+          attackType: attack.value, attackMode: form.elements[`effect-mode-${node.id}`].value.trim(),
+          minInjury: Number(form.elements[`effect-injury-${node.id}`].value),
+          chance: Number(form.elements[`effect-chance-${node.id}`].value)
+        });
+      }
       node.tierId = form.elements[`tier-${node.id}`]?.value ?? node.tierId;
     }
   }
@@ -83,7 +100,7 @@ export class TalentTreeSheet extends ItemSheet {
       const node = this.draft.system.nodes.find(entry => entry.id === event.currentTarget.dataset.talentPriceField);
       if (node) html.find(`[data-cost="${node.id}"]`).text(this.#cost(node));
     });
-    html.on("change", ".talent-tier-select, [name=scope]", () => {
+    html.on("change", ".talent-tier-select, [name=scope], [data-upgrade-effect-trigger]", () => {
       this.#readForm();
       this.render();
     });
@@ -158,6 +175,10 @@ export class TalentTreeSheet extends ItemSheet {
     const { name, system } = this.draft;
     const error = validateTalentDefinition(system.tiers, system.nodes, system.scope);
     if (error) return ui.notifications.warn(t(error));
+    if (system.nodes.some(node => node.reward.type === "effect" && node.effect?.trigger !== EQUIPMENT_UPGRADE_DAMAGE_TRIGGER
+      && !game.gum.getEffectActions(node.reward.system).some(isPersistentStateEffectAction))) {
+      return ui.notifications.warn(t("UpgradeEffectNeedsPersistentAction"));
+    }
     if (!name) return ui.notifications.warn(t("MissingName"));
     for (const node of system.nodes) node.requires = talentPrerequisiteIds(node);
     const update = { name, system };

@@ -3,8 +3,10 @@ import test from "node:test";
 import { collectActiveEquipmentGrantedEffects, hasEquipmentGrantRelevantChange } from "../module/utils/equipment-granted-effects.mjs";
 import { resolveEquipment } from "../module/utils/equipment-resolution.mjs";
 import { evaluateTalentDraft, validateTalentDefinition } from "../module/utils/talent-tree.mjs";
+import { equipmentOnDamageEffects } from "../module/utils/equipment-upgrade-effect.mjs";
+import { setStateEffectGroupActive, syncItemStateEffects } from "../module/services/state-effect-service.js";
 import {
-  adjustTalentBudget, enrollInTalentTree, equipmentTalentOwnsModifier, getEnrolledTalentTree, purchaseTalents, revokeTalent,
+  adjustTalentBudget, detachLibraryEquipmentTree, enrollInTalentTree, equipmentTalentOwnsEffect, equipmentTalentOwnsModifier, getEnrolledTalentTree, purchaseTalents, revokeTalent,
   talentEnrollments, talentPurchaseSignature
 } from "../module/services/talent-tree-service.mjs";
 
@@ -34,8 +36,13 @@ function equipment(uuid, stored) {
       this.lastUpdate = changes;
       for (const [path, value] of Object.entries(changes)) {
         if (path === "flags.gum.talentTrees") data.records = structuredClone(value);
-        else if (path.startsWith("system.eqp_modifiers.-=")) delete this.system.eqp_modifiers[path.split("-=")[1]];
-        else this.system.eqp_modifiers[path.split(".").at(-1)] = structuredClone(value);
+        else {
+          const keys = path.split(".").slice(1);
+          const key = keys.pop();
+          const parent = keys.reduce((entry, next) => (entry[next] ??= {}), this.system);
+          if (key.startsWith("-=")) delete parent[key.slice(2)];
+          else parent[key] = structuredClone(value);
+        }
       }
     },
     toObject() { return structuredClone(data); }
@@ -55,6 +62,94 @@ test("equipment trees price native modifiers independently of their cost factor"
   assert.equal(points.pending.get("reinforcement").reward.system.level, 2);
   assert.equal(points.pending.get("reinforcement").reward.system.enabled, true);
   assert.equal(nodes[0].reward.system.level, 1);
+});
+
+test("a directory item carries an empty tree to each copy and can detach its own setup", async t => {
+  globalThis.foundry = { utils: { deepClone: structuredClone } };
+  globalThis.fromUuid = async () => tree;
+  globalThis.game = { user: { isGM: true } };
+  t.after(() => { for (const key of ["foundry", "fromUuid", "game"]) delete globalThis[key]; });
+  const library = equipment("Item.armor");
+  library.parent = null;
+  assert.equal(await enrollInTalentTree(library, tree.uuid), undefined);
+  assert.equal(await adjustTalentBudget(library, tree.uuid, 3), "LibraryUpgradeTree");
+  const first = equipment("Actor.a.Item.first-copy", library.toObject());
+  const second = equipment("Actor.b.Item.second-copy", library.toObject());
+  await adjustTalentBudget(first, tree.uuid, 3);
+  assert.equal(talentEnrollments(second)[0].grants.points, 0);
+  assert.equal(talentEnrollments(second)[0].acquisitions.length, 0);
+  assert.equal(await detachLibraryEquipmentTree(library, tree.uuid), undefined);
+  assert.equal(talentEnrollments(library).length, 0);
+  assert.equal(talentEnrollments(first).length, 1);
+});
+
+test("direct effect upgrades use native state groups and damage links, and revocation removes the owned link", async t => {
+  const effectItem = { type: "effect", name: "Ward", system: { actions: [{ id: "ht", type: "attribute" }, { id: "pay", type: "resource_change" }] } };
+  const effectNodes = [
+    { id: "ward", sourceUuid: "Item.ward", tierId: "base", points: 1, effect: { trigger: "equipped" } },
+    { id: "toggle", sourceUuid: "Item.ward", tierId: "base", points: 1, effect: { trigger: "equipped_manual" } },
+    { id: "hit", sourceUuid: "Item.ward", tierId: "base", points: 1, effect: { trigger: "damage", attackType: "melee", attackMode: " Corte ", minInjury: 2, chance: 75 } }
+  ].map(node => ({ ...node, reward: effectItem }));
+  const definition = { ...tree, system: { ...tree.system, nodes: effectNodes } };
+  const armor = equipment("Actor.a.Item.direct-effects");
+  armor.id = "direct-effects";
+  armor.system.location = "equipped";
+  const actor = Object.assign(armor.parent, { effects: [], async deleteEmbeddedDocuments(type, ids) {
+    this.effects = this.effects.filter(effect => !ids.includes(effect.id));
+  } });
+  let id = 0;
+  let sourceAvailable = false;
+  const contexts = [];
+  globalThis.foundry = { utils: { deepClone: structuredClone, randomID: () => `effect${++id}` } };
+  globalThis.ui = { notifications: { error: message => assert.fail(message) } };
+  globalThis.fromUuid = async uuid => uuid === definition.uuid ? definition : sourceAvailable ? effectItem : null;
+  globalThis.game = { user: { isGM: true }, gum: {
+    getEffectActions: system => system.actions,
+    async applySingleEffect(source, targets, context) {
+      contexts.push(context);
+      actor.effects.push({ id: `active${++id}`, flags: { gum: { originItemId: context.originItemId,
+        stateEffectGroupId: context.stateEffectGroupId, stateEffectLinkId: context.stateEffectLinkId, actionId: "ht" } } });
+    }
+  } };
+  t.after(() => { for (const key of ["foundry", "fromUuid", "game", "ui"]) delete globalThis[key]; });
+  assert.equal(validateTalentDefinition(tiers, effectNodes, "equipment"), null);
+  await enrollInTalentTree(armor, definition.uuid);
+  await adjustTalentBudget(armor, definition.uuid, 3);
+  const ids = effectNodes.map(node => node.id);
+  const quote = evaluateTalentDraft(definition.system, talentEnrollments(armor)[0], ids);
+  const signature = talentPurchaseSignature("points", quote.pending);
+  assert.equal(await purchaseTalents(armor, definition.uuid, ids, signature), "MissingUpgradeEffect");
+  assert.equal(talentEnrollments(armor)[0].acquisitions.length, 0);
+  sourceAvailable = true;
+  assert.equal(await purchaseTalents(armor, definition.uuid, ids, signature), undefined);
+
+  const [ward, toggle, hit] = talentEnrollments(armor)[0].acquisitions.map(entry => entry.effectLink);
+  assert.equal(equipmentTalentOwnsEffect(armor, ward.collection, ward.id), true);
+  assert.deepEqual(armor.system.eqp_modifiers, {});
+  assert.equal(armor.system.onDamageEffects[hit.id].minInjury, 2);
+  assert.equal(armor.system.onDamageEffects[hit.id].activationChance, 75);
+  const links = { ...armor.system.onDamageEffects, old: { id: "old", effectUuid: "Item.old" } };
+  assert.deepEqual(Object.keys(equipmentOnDamageEffects(links, "melee", "corte")), [hit.id, "old"]);
+  assert.deepEqual(Object.keys(equipmentOnDamageEffects(links, "melee", "Estocada")), ["old"]);
+  assert.deepEqual(Object.keys(equipmentOnDamageEffects(links, "ranged", "corte")), ["old"]);
+
+  await syncItemStateEffects(armor);
+  assert.deepEqual(actor.effects.map(effect => effect.flags.gum.stateEffectGroupId), [ward.id]);
+  assert.deepEqual(contexts[0].durationOverride, { isPermanent: true });
+  assert.equal(contexts[0].skipInstantEffects, true);
+  assert.equal(await setStateEffectGroupActive(armor, toggle.id, true), true);
+  assert.equal(actor.effects.length, 2);
+  armor.system.location = "carried";
+  await syncItemStateEffects(armor);
+  assert.equal(actor.effects.length, 0);
+  armor.system.location = "equipped";
+  await syncItemStateEffects(armor);
+  assert.equal(actor.effects.length, 2);
+  assert.equal(await revokeTalent(armor, definition.uuid, "ward"), undefined);
+  await syncItemStateEffects(armor);
+  assert.deepEqual(actor.effects.map(effect => effect.flags.gum.stateEffectGroupId), [toggle.id]);
+  assert.equal(await revokeTalent(armor, definition.uuid, "hit"), undefined);
+  assert.deepEqual(armor.system.onDamageEffects, {});
 });
 
 test("purchases install onto one piece, preserve native effects and carry progress with the item", async t => {

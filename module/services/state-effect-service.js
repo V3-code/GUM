@@ -1,12 +1,12 @@
 import {
   buildExclusiveGroupUpdates,
   getStateEffectGroups,
+  isPersistentStateEffectAction,
   isManualStateEffectMode,
   isStateEffectGroupDesired
 } from "../utils/state-effect-groups.mjs";
 import { GUM_API_HOOKS, emitGumLifecycleHook, resolveGumSourceToken } from "../api/gum-hooks.mjs";
 
-const PERSISTENT_ACTION_TYPES = new Set(["attribute", "flag", "roll_modifier", "skill_modifier", "combat_modifier", "status"]);
 const syncQueues = new Map();
 
 function forcedDeletionUpdates(...paths) {
@@ -75,6 +75,7 @@ async function applyLinkActions(item, group, activationId, link, options = {}) {
     stateEffectGroupId: group.id,
     stateEffectLinkId: link.linkId,
     stateEffectActivationId: activationId,
+    ...(group.equipmentUpgrade ? { durationOverride: { isPermanent: true }, skipInstantEffects: true } : {}),
     ...options
   });
 }
@@ -88,7 +89,7 @@ async function activateGroup(item, group, resolved) {
   const missing = [];
   for (const link of resolved.links) {
     link.actions.forEach((action, actionIndex) => {
-      if (PERSISTENT_ACTION_TYPES.has(action.type) && !created.some(effect => matchesAction(effect, link.linkId, action, actionIndex))) {
+      if (isPersistentStateEffectAction(action) && !created.some(effect => matchesAction(effect, link.linkId, action, actionIndex))) {
         missing.push(`${link.effectItem.name}: ${action.label || action.type}`);
       }
     });
@@ -111,7 +112,7 @@ async function reconcileActiveGroup(item, group, activationId, resolved) {
   let created = 0;
   for (const link of resolved.links) {
     for (const [actionIndex, action] of link.actions.entries()) {
-      if (!PERSISTENT_ACTION_TYPES.has(action.type)) continue;
+      if (!isPersistentStateEffectAction(action)) continue;
       const matches = existing.filter(effect => matchesAction(effect, link.linkId, action, actionIndex));
       if (matches[0]) keep.add(matches[0].id);
       if (!matches.length) {
@@ -132,7 +133,7 @@ async function refreshActiveGroup(item, group, activationId, resolved) {
   let created = 0;
   for (const link of resolved.links) {
     const actionIds = link.actions
-      .filter(action => PERSISTENT_ACTION_TYPES.has(action.type))
+      .filter(isPersistentStateEffectAction)
       .map(action => action.id);
     if (!actionIds.length) continue;
     await applyLinkActions(item, group, activationId, link, {

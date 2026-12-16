@@ -15,6 +15,7 @@ import { MoneySourceSheet } from "../module/item/money-source-sheet.js";
 import { TemplateItemSheet } from "../module/item/template-item-sheet.js";
 import { TalentTreeSheet } from "../module/item/talent-tree-sheet.js";
 import { hasEquipmentTalentUpgrades } from "../module/services/talent-tree-service.mjs";
+import { equipmentOnDamageEffects } from "../module/utils/equipment-upgrade-effect.mjs";
 import { migrateLegacyStatusBindingSource, migrateRetiredBundledSources, registerSystemSettings, retireLegacyStatusBindingSources } from "../module/settings.js";
 import { GumPreviewDialog } from "../module/apps/preview-dialog.js";
 import DamageApplicationWindow from './apps/damage-application.js';
@@ -2014,6 +2015,7 @@ async function _rollDamageFromChatAction(payload) {
                 sourceItemUuid: item.uuid,
                 sourceWeight: Number(item.system?.weight) || 0,
                 sourceAttackId: attackId || null,
+                sourceAttackMode: attack.mode,
                 sourceAttackType: item.system?.melee_attacks?.[attackId] ? "melee" : "ranged",
                 ammunition: payload.ammunition || null,
                 rapidFire: payload.rapidFire || null
@@ -2064,7 +2066,7 @@ async function _rollDamageFromChatAction(payload) {
 
     const combinedOnDamageEffects = mergeEffects(
         normalizedAttack.generalConditions,
-        item.system?.onDamageEffects,
+        equipmentOnDamageEffects(item.system?.onDamageEffects, normalizedAttack.sourceAttackType, normalizedAttack.sourceAttackMode),
         normalizedAttack.onDamageEffects
     );
 

@@ -6,6 +6,7 @@ import { GurpsDamageRollPrompt } from "../apps/damage-roll-prompt.js";
 import { normalizeGurpsDamageExpression } from "../utils/damage-normalization.js";
 import { getBodyLocationDefinition, getBodyProfile, getBodyProfileLocationKeys, listBodyLocations, listBodyProfiles, localizeBodyGroupLabel, localizeBodyLocationLabel, localizeBodyProfileLabel } from "../config/body-profiles.js";
 import { TemplateBrowser } from "../apps/template-browser.js";
+import { equipmentOnDamageEffects } from "../utils/equipment-upgrade-effect.mjs";
 import { TalentTreeWindow } from "../apps/talent-tree-window.js";
 import { templateEntryDisplayName } from "../utils/template-entry-display.mjs";
 import { GumPreviewDialog } from "../apps/preview-dialog.js";
@@ -4151,6 +4152,7 @@ html.on("click", ".rollable-damage", async (ev) => {
       sourceItemUuid: item.uuid,
       sourceWeight: Number(item.system?.weight) || 0,
       sourceAttackId: attackId || null,
+      sourceAttackMode: attack.mode,
       sourceAttackType: item.system.melee_attacks?.[attackId] ? "melee" : "ranged"
     };
 
@@ -4201,7 +4203,7 @@ html.on("click", ".rollable-damage", async (ev) => {
 
   const combinedOnDamageEffects = mergeEffects(
     normalizedAttack.generalConditions,
-    item.system?.onDamageEffects,
+    equipmentOnDamageEffects(item.system?.onDamageEffects, normalizedAttack.sourceAttackType, normalizedAttack.sourceAttackMode),
     normalizedAttack.onDamageEffects
   );
 

@@ -6,6 +6,9 @@ export const STATE_EFFECT_MODES = Object.freeze({
   EQUIPPED_MANUAL: "equipped_manual"
 });
 
+const persistentActionTypes = new Set(["attribute", "flag", "roll_modifier", "skill_modifier", "combat_modifier", "status"]);
+export const isPersistentStateEffectAction = action => persistentActionTypes.has(action.type);
+
 export function normalizeStateEffectMode(mode) {
   return Object.values(STATE_EFFECT_MODES).includes(mode) ? mode : STATE_EFFECT_MODES.MANUAL;
 }
@@ -15,6 +18,7 @@ export function normalizeStateEffectGroup(id, group = {}) {
     id: group.id || id,
     name: String(group.name || "Grupo de efeitos").trim() || "Grupo de efeitos",
     mode: normalizeStateEffectMode(group.mode),
+    ...(group.equipmentUpgrade === true ? { equipmentUpgrade: true } : {}),
     active: group.active === true,
     exclusiveSet: String(group.exclusiveSet || "").trim(),
     effects: group.effects && typeof group.effects === "object" ? group.effects : {}

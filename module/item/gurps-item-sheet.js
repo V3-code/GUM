@@ -1,6 +1,6 @@
 import { calculateAbilityPoints } from "../utils/relative-skill-points.mjs";
 import { TalentTreeWindow } from "../apps/talent-tree-window.js";
-import { equipmentTalentOwnsModifier } from "../services/talent-tree-service.mjs";
+import { canConfigureTalentEquipment, equipmentTalentOwnsEffect, equipmentTalentOwnsModifier } from "../services/talent-tree-service.mjs";
 import { buildEquipmentModifierAttachment } from "../utils/equipment-modifier-attachment.mjs";
 import { openAttackEditor } from "../apps/attack-editor.js";
 import { attackDefenseConfiguration, presentAttackDefenses } from "../utils/attack-defense.mjs";
@@ -91,7 +91,7 @@ export class GurpsItemSheet extends ItemSheet {
 
     _getHeaderButtons() {
         const buttons = super._getHeaderButtons();
-        if (this.item.type === "equipment" && this.item.isOwner && this.item.parent?.documentName === "Actor") {
+        if (this.item.type === "equipment" && this.item.isOwner && (this.item.parent?.documentName === "Actor" || canConfigureTalentEquipment(this.item))) {
             buttons.unshift({
                 label: game.i18n.localize("GUM.Talents.UpgradeTitle"),
                 class: "gum-open-equipment-upgrades",
@@ -729,7 +729,10 @@ _promptMultipleReferences(parsedList) {
                 success: await _prepareLinkedItems(this.item.system.activationEffects?.success), 
                 failure: await _prepareLinkedItems(this.item.system.activationEffects?.failure) 
             }, 
-            onDamage: await _prepareLinkedItems(this.item.system.onDamageEffects), 
+            onDamage: (await _prepareLinkedItems(this.item.system.onDamageEffects)).map(effect => ({
+                ...effect, upgradeAttackLabel: effect.upgradeAttack ? [game.i18n.localize(`GUM.Talents.UpgradeAttackType.${effect.upgradeAttack.type}`),
+                    effect.upgradeAttack.mode].filter(Boolean).join(" · ") : ""
+            })),
             general: await _prepareLinkedItems(this.item.system.generalConditions), 
             passive: await _prepareLinkedItems(this.item.system.passiveEffects), 
             useEvent: await _prepareLinkedItems(this.item.system.useEventEffects),
@@ -1475,6 +1478,9 @@ html.find('.delete-modifier').click(async ev => {
             ev.preventDefault();
             const id = $(ev.currentTarget).closest('[data-state-group-id]').data('state-group-id');
             if (!id) return;
+            if (this.item.type === "equipment" && equipmentTalentOwnsEffect(this.item, "stateEffectGroups", id)) {
+                return ui.notifications.warn(game.i18n.localize("GUM.Talents.RemoveUpgradeInTree"));
+            }
             const confirmed = await Dialog.confirm({ title: "Excluir grupo", content: "<p>Excluir este grupo e desativar seus efeitos?</p>" });
             if (confirmed) await this.item.update({ [`system.stateEffectGroups.-=${id}`]: null });
         });
@@ -1502,6 +1508,12 @@ html.find('.delete-modifier').click(async ev => {
             const listName = entry.data('list-name'); 
             const effectId = entry.data('effect-id'); 
             if (!listName || !effectId) return; 
+            if (this.item.type === "equipment") {
+                const groupId = /^stateEffectGroups\.([^.]+)\.effects$/.exec(listName)?.[1];
+                const owned = groupId === effectId ? equipmentTalentOwnsEffect(this.item, "stateEffectGroups", groupId)
+                    : listName === "onDamageEffects" && equipmentTalentOwnsEffect(this.item, listName, effectId);
+                if (owned) return ui.notifications.warn(game.i18n.localize("GUM.Talents.RemoveUpgradeInTree"));
+            }
             const confirmed = await Dialog.confirm({ 
                 title: "Remover efeito", 
                 content: "<p>Tem certeza que deseja remover este efeito?</p>" 

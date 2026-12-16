@@ -394,28 +394,29 @@
                     <img src="{{effect.img}}" class="effects-icon" />
                     <div class="effects-text">
                         <div class="effects-name">{{effect.name}}</div>
+                        {{#if effect.upgradeAttackLabel}}<small>{{effect.upgradeAttackLabel}}</small>{{/if}}
                     </div>
                     </div>
 
                     <div class="effects-cell is-center">
                     <div class="effects-label">{{localize "GUM.ItemEffects.Injury"}}</div>
-                    <input class="effects-mini-input" type="number" name="system.onDamageEffects.{{effect.id}}.minInjury" value="{{effect.minInjury}}" placeholder="1"/>
+                    <input class="effects-mini-input" type="number" name="system.onDamageEffects.{{effect.id}}.minInjury" value="{{effect.minInjury}}" placeholder="1" {{#if effect.upgradeAttack}}readonly{{/if}}/>
                     </div>
 
                     <div class="effects-cell">
                     <div class="effects-label">{{localize "GUM.ItemEffects.Type"}}</div>
-                    <input class="effects-mini-input" type="text" name="system.onDamageEffects.{{effect.id}}.requiredDamageType" value="{{effect.requiredDamageType}}" placeholder="{{localize 'GUM.ItemEffects.Any'}}"/>
+                    <input class="effects-mini-input" type="text" name="system.onDamageEffects.{{effect.id}}.requiredDamageType" value="{{effect.requiredDamageType}}" placeholder="{{localize 'GUM.ItemEffects.Any'}}" {{#if effect.upgradeAttack}}readonly{{/if}}/>
                     </div>
 
                     <div class="effects-cell is-center">
                     <div class="effects-label">{{localize "GUM.ItemEffects.Chance"}}</div>
-                    <input class="effects-mini-input" type="number" name="system.onDamageEffects.{{effect.id}}.activationChance" value="{{effect.activationChance}}" placeholder="100"/>
+                    <input class="effects-mini-input" type="number" name="system.onDamageEffects.{{effect.id}}.activationChance" value="{{effect.activationChance}}" placeholder="100" {{#if effect.upgradeAttack}}readonly{{/if}}/>
                     </div>
 
                     <div class="effects-cell effects-actions">
                     <span class="effects-controls">
                         <a class="view-original-effect" title="{{localize 'GUM.ItemEffects.ViewOriginal'}}" data-uuid="{{effect.uuid}}"><i class="fas fa-eye"></i></a>
-                        <a class="delete-effect" title="{{localize 'GUM.ItemEffects.RemoveEffect'}}"><i class="fas fa-trash"></i></a>
+                        {{#unless effect.upgradeAttack}}<a class="delete-effect" title="{{localize 'GUM.ItemEffects.RemoveEffect'}}"><i class="fas fa-trash"></i></a>{{/unless}}
                     </span>
                     </div>
                 </div>
@@ -473,29 +474,33 @@
             {{#each system.preparedEffects.stateGroups as |group|}}
             <section class="state-effect-group" data-state-group-id="{{group.id}}">
                 <div class="state-effect-group-header">
-                    <input type="text" name="system.stateEffectGroups.{{group.id}}.name" value="{{group.name}}" placeholder="{{localize 'GUM.ItemEffects.GroupName'}}" />
-                    <select name="system.stateEffectGroups.{{group.id}}.mode" title="{{localize 'GUM.ItemEffects.ActivationMode'}}">
+                    <input type="text" name="system.stateEffectGroups.{{group.id}}.name" value="{{group.name}}" placeholder="{{localize 'GUM.ItemEffects.GroupName'}}" {{#if group.equipmentUpgrade}}readonly{{/if}} />
+                    <select name="system.stateEffectGroups.{{group.id}}.mode" title="{{localize 'GUM.ItemEffects.ActivationMode'}}" {{#if group.equipmentUpgrade}}disabled{{/if}}>
                         <option value="manual" {{#if (eq group.mode "manual")}}selected{{/if}}>{{localize "GUM.ItemEffects.Manual"}}</option>
                         <option value="equipped" {{#if (eq group.mode "equipped")}}selected{{/if}}>{{localize "GUM.ItemEffects.WhileEquipped"}}</option>
                         <option value="carried" {{#if (eq group.mode "carried")}}selected{{/if}}>{{localize "GUM.ItemEffects.WhileCarried"}}</option>
                         <option value="present" {{#if (eq group.mode "present")}}selected{{/if}}>{{localize "GUM.ItemEffects.WhilePresent"}}</option>
                         <option value="equipped_manual" {{#if (eq group.mode "equipped_manual")}}selected{{/if}}>{{localize "GUM.ItemEffects.EquippedAndOn"}}</option>
                     </select>
-                    <input type="text" name="system.stateEffectGroups.{{group.id}}.exclusiveSet" value="{{group.exclusiveSet}}" placeholder="{{localize 'GUM.ItemEffects.ExclusiveSet'}}" title="{{localize 'GUM.ItemEffects.ExclusiveHint'}}" />
-                    <a class="delete-state-effect-group" title="{{localize 'GUM.ItemEffects.DeleteGroup'}}"><i class="fas fa-trash"></i></a>
+                    {{#unless group.equipmentUpgrade}}
+                      <input type="text" name="system.stateEffectGroups.{{group.id}}.exclusiveSet" value="{{group.exclusiveSet}}" placeholder="{{localize 'GUM.ItemEffects.ExclusiveSet'}}" title="{{localize 'GUM.ItemEffects.ExclusiveHint'}}" />
+                      <a class="delete-state-effect-group" title="{{localize 'GUM.ItemEffects.DeleteGroup'}}"><i class="fas fa-trash"></i></a>
+                    {{/unless}}
                 </div>
                 <ol class="effects-line-list">
                     {{#each group.effects as |effect|}}
                     <li class="effects-line-item" data-list-name="stateEffectGroups.{{group.id}}.effects" data-effect-id="{{effect.id}}">
                         <div class="effects-line effects-line-passive">
                             <div class="effects-cell effects-identity"><img src="{{effect.img}}" class="effects-icon" /><div class="effects-name">{{effect.name}}</div></div>
-                            <div class="effects-cell effects-actions"><span class="effects-controls"><a class="view-original-effect" data-uuid="{{effect.uuid}}" title="{{localize 'GUM.ItemEffects.ViewOriginal'}}"><i class="fas fa-eye"></i></a><a class="delete-effect" title="{{localize 'GUM.ItemEffects.RemoveEffect'}}"><i class="fas fa-trash"></i></a></span></div>
+                            <div class="effects-cell effects-actions"><span class="effects-controls"><a class="view-original-effect" data-uuid="{{effect.uuid}}" title="{{localize 'GUM.ItemEffects.ViewOriginal'}}"><i class="fas fa-eye"></i></a>{{#unless group.equipmentUpgrade}}<a class="delete-effect" title="{{localize 'GUM.ItemEffects.RemoveEffect'}}"><i class="fas fa-trash"></i></a>{{/unless}}</span></div>
                         </div>
                     </li>
                     {{else}}<li class="effects-empty">{{localize "GUM.ItemEffects.NoGroupEffect"}}</li>{{/each}}
                 </ol>
-                <a class="effects-add-button add-effect" data-target-list="stateEffectGroups.{{group.id}}.effects"><i class="fas fa-plus"></i> {{localize "GUM.ItemEffects.AddEffect"}}</a>
-                {{#if @root.canUseItemAttachmentDrops}}<div class="item-attachment-dropzone item-attachment-dropzone--inline" data-attachment-type="effect" data-target-list="stateEffectGroups.{{group.id}}.effects"><i class="fas fa-arrow-down" aria-hidden="true"></i><span>{{localize "GUM.ItemAttachments.DropEffect"}}</span></div>{{/if}}
+                {{#unless group.equipmentUpgrade}}
+                  <a class="effects-add-button add-effect" data-target-list="stateEffectGroups.{{group.id}}.effects"><i class="fas fa-plus"></i> {{localize "GUM.ItemEffects.AddEffect"}}</a>
+                  {{#if @root.canUseItemAttachmentDrops}}<div class="item-attachment-dropzone item-attachment-dropzone--inline" data-attachment-type="effect" data-target-list="stateEffectGroups.{{group.id}}.effects"><i class="fas fa-arrow-down" aria-hidden="true"></i><span>{{localize "GUM.ItemAttachments.DropEffect"}}</span></div>{{/if}}
+                {{/unless}}
             </section>
             {{else}}<p class="effects-empty">{{localize "GUM.ItemEffects.NoGroups"}}</p>{{/each}}
         </div>

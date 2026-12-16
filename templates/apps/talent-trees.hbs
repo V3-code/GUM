@@ -8,20 +8,22 @@
     <button class="talent-add-tree" type="button" data-talent-action="browse"><i class="fas fa-plus" aria-hidden="true"></i> {{localize "GUM.Talents.AddTree"}}</button>
   </header>
 
-  {{#if equipment}}{{#unless canBuy}}<p class="talent-empty">{{localize "GUM.Talents.SingleEquipment"}}</p>{{/unless}}{{/if}}
+  {{#if library}}
+    <p class="talent-empty">{{localize "GUM.Talents.LibraryUpgradeTree"}}</p>
+  {{else if equipment}}{{#unless canBuy}}<p class="talent-empty">{{localize "GUM.Talents.SingleEquipment"}}</p>{{/unless}}{{/if}}
 
   {{#if picking}}
     <section class="talent-tree-scroll talent-catalog">
       <header><h2>{{localize "GUM.Talents.AvailableTrees"}}</h2><button type="button" data-talent-action="back">{{localize "GUM.Talents.Back"}}</button></header>
       {{#each catalog}}
-      <button type="button" data-talent-action="enroll" data-id="{{uuid}}">
+      <button type="button" data-talent-action="enroll" data-id="{{uuid}}" {{#unless @root.canEnroll}}disabled{{/unless}}>
         <img src="{{img}}" alt=""><span>{{name}}{{#if origin}} <small>{{origin}}</small>{{/if}}</span><i class="fas fa-plus"></i>
       </button>
       {{else}}<p>{{localize "GUM.Talents.EmptyCatalog"}}</p>{{/each}}
       {{#if gm}}
         {{#if equipment}}
           <button type="button" data-talent-action="create-upgrades"><i class="fas fa-plus" aria-hidden="true"></i> {{localize "GUM.Talents.CreateUpgradeTree"}}</button>
-          <button type="button" data-talent-action="sample" {{#unless canBuy}}disabled{{/unless}}><i class="fas fa-flag" aria-hidden="true"></i> {{localize "GUM.Talents.AddUpgradeExample"}}</button>
+          <button type="button" data-talent-action="sample" {{#unless canEnroll}}disabled{{/unless}}><i class="fas fa-flag" aria-hidden="true"></i> {{localize "GUM.Talents.AddUpgradeExample"}}</button>
         {{else}}
           <button type="button" data-talent-action="sample"><i class="fas fa-flag" aria-hidden="true"></i> {{localize "GUM.Talents.AddExample"}}</button>
         {{/if}}
@@ -53,10 +55,10 @@
                 {{#if price}}<span class="talent-cost">{{price}}</span>{{/if}}
               </button>
               <button class="talent-icon-button talent-details" type="button" data-talent-action="details" data-id="{{id}}" aria-label="{{localize 'GUM.Talents.Details'}} · {{name}}" title="{{localize 'GUM.Talents.Details'}}"><i class="fas fa-circle-info"></i></button>
-              {{#if @root.gm}}
+              {{#if @root.gm}}{{#unless @root.library}}
                 {{#if acquired}}<button class="talent-icon-button talent-manage-node" type="button" data-talent-action="revoke" data-id="{{id}}" title="{{localize 'GUM.Talents.Revoke'}}" aria-label="{{localize 'GUM.Talents.Revoke'}}"><i class="fas fa-rotate-left"></i></button>{{/if}}
                 {{#if canLink}}<button class="talent-icon-button talent-manage-node" type="button" data-talent-action="link" data-id="{{id}}" title="{{localize 'GUM.Talents.LinkExisting'}}" aria-label="{{localize 'GUM.Talents.LinkExisting'}}"><i class="fas fa-link"></i></button>{{/if}}
-              {{/if}}
+              {{/unless}}{{/if}}
             </div>
             {{else}}<span class="talent-empty-tier">{{localize "GUM.Talents.EmptyTier"}}</span>{{/each}}
           </div>
@@ -66,7 +68,7 @@
       {{#if archived}}
       <section class="talent-archived">
         <h3>{{localize "GUM.Talents.PreviousAcquisitions"}}</h3>
-        {{#each archived}}<div>{{name}} {{#if @root.gm}}<button type="button" data-talent-action="revoke" data-id="{{nodeId}}">{{localize "GUM.Talents.Revoke"}}</button>{{/if}}</div>{{/each}}
+        {{#each archived}}<div>{{name}} {{#if @root.gm}}{{#unless @root.library}}<button type="button" data-talent-action="revoke" data-id="{{nodeId}}">{{localize "GUM.Talents.Revoke"}}</button>{{/unless}}{{/if}}</div>{{/each}}
       </section>
       {{/if}}
     </div>
@@ -79,6 +81,7 @@
           <p class="talent-inspection-meta">
             <span class="talent-status-label is-{{state}}"><i class="fas {{stateIcon}}" aria-hidden="true"></i> {{stateLabel}}</span>
             {{#if levelLabel}}<span>{{levelLabel}}</span>{{/if}}
+            {{#if activationLabel}}<span>{{activationLabel}}</span>{{/if}}
             {{#if price}}<span>{{price}}</span>{{/if}}
           </p>
           {{#if reason}}<p class="talent-inspection-reason">{{reason}}</p>{{/if}}
@@ -106,16 +109,20 @@
     {{#if gm}}
     <div class="talent-gm-controls">
       {{#if canEditTree}}<button type="button" data-talent-action="edit"><i class="fas fa-pen"></i> {{localize "GUM.Talents.EditTree"}}</button>{{/if}}
+      {{#if library}}
+        {{#if canDetach}}<button type="button" data-talent-action="detach-library-tree">{{localize "GUM.Talents.DetachUpgradeTree"}}</button>{{/if}}
+      {{else}}
       <input name="talent-budget" type="number" min="1" step="1" value="1" aria-label="{{localize 'GUM.Talents.BudgetAmount'}}">
       <button type="button" data-talent-action="grant" title="{{localize 'GUM.Talents.Grant'}}" aria-label="{{localize 'GUM.Talents.Grant'}}"><i class="fas fa-plus" aria-hidden="true"></i> <span>{{localize "GUM.Talents.Grant"}}</span></button>
       <button type="button" data-talent-action="remove-budget" title="{{localize 'GUM.Talents.RemoveBudget'}}" aria-label="{{localize 'GUM.Talents.RemoveBudget'}}" {{#unless canRemoveBudget}}disabled{{/unless}}><i class="fas fa-minus" aria-hidden="true"></i> <span>{{localize "GUM.Talents.RemoveBudget"}}</span></button>
+      {{/if}}
     </div>
     {{/if}}
-    <footer class="talent-footer">
+    {{#unless library}}<footer class="talent-footer">
       <div role="status">{{feedback}}{{#if hasDraft}}{{#unless valid}}{{#unless feedback}}{{localize "GUM.Talents.DraftDependency"}}{{/unless}}{{/unless}}{{/if}}</div>
       <button type="button" data-talent-action="cancel" {{#unless hasDraft}}disabled{{/unless}}>{{localize "GUM.Talents.Discard"}}</button>
       <button class="talent-primary" type="button" data-talent-action="buy" {{#unless valid}}disabled{{/unless}}>{{localize "GUM.Talents.Confirm"}}</button>
-    </footer>
+    </footer>{{/unless}}
   {{else}}
     <p class="talent-empty">{{#if unavailable}}{{localize "GUM.Talents.TreeUnavailable"}}{{else}}{{localize "GUM.Talents.EmptyWindow"}}{{/if}}</p>
   {{/if}}

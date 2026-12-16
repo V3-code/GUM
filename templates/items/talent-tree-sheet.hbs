@@ -26,6 +26,21 @@
           {{#if sourceUuid}}<button class="talent-icon-button" type="button" data-edit-talent="refresh" data-id="{{id}}" title="{{localize 'GUM.Talents.RefreshReward'}}" aria-label="{{localize 'GUM.Talents.RefreshReward'}}"><i class="fas fa-rotate"></i></button>{{/if}}
           <button class="talent-icon-button" type="button" data-edit-talent="remove-node" data-id="{{id}}" title="{{localize 'GUM.Talents.RemoveTalent'}}" aria-label="{{localize 'GUM.Talents.RemoveTalent'}}"><i class="fas fa-trash"></i></button>
         {{/if}}
+        {{#if isEffect}}
+          <div class="talent-editor-effect-fields">
+            <label>{{localize "GUM.Talents.UpgradeActivation"}}
+              <select name="effect-trigger-{{id}}" data-upgrade-effect-trigger {{#unless @root.canEdit}}disabled{{/unless}}>{{selectOptions @root.effectTriggers selected=effect.trigger}}</select>
+            </label>
+            {{#if damageTrigger}}
+              <label>{{localize "GUM.Talents.UpgradeAttackScope"}}
+                <select name="effect-attack-{{id}}" {{#unless @root.canEdit}}disabled{{/unless}}>{{selectOptions @root.attackTypes selected=effect.attackType}}</select>
+              </label>
+              <label>{{localize "GUM.Talents.UpgradeAttackMode"}} <input type="text" name="effect-mode-{{id}}" value="{{effect.attackMode}}" placeholder="{{localize 'GUM.Talents.UpgradeAnyAttackMode'}}" {{#unless @root.canEdit}}disabled{{/unless}}></label>
+              <label>{{localize "GUM.ItemEffects.Injury"}} <input type="number" name="effect-injury-{{id}}" min="0" step="1" value="{{effect.minInjury}}" {{#unless @root.canEdit}}disabled{{/unless}}></label>
+              <label>{{localize "GUM.ItemEffects.Chance"}} (%) <input type="number" name="effect-chance-{{id}}" min="0" max="100" step="1" value="{{effect.chance}}" {{#unless @root.canEdit}}disabled{{/unless}}></label>
+            {{/if}}
+          </div>
+        {{/if}}
         <div class="talent-editor-prerequisites" aria-label="{{localize 'GUM.Talents.Prerequisites'}}">
           {{#each prerequisites}}
           <span class="talent-prerequisite-chip">{{name}}{{#if @root.canEdit}}<button class="talent-icon-button" type="button" data-edit-talent="remove-prerequisite" data-id="{{../id}}" data-prerequisite="{{id}}" title="{{localize 'GUM.Talents.RemovePrerequisite'}}" aria-label="{{localize 'GUM.Talents.RemovePrerequisite'}} · {{name}}"><i class="fas fa-times" aria-hidden="true"></i></button>{{/if}}</span>
