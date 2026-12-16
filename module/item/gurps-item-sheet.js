@@ -1,4 +1,7 @@
 import { calculateAbilityPoints } from "../utils/relative-skill-points.mjs";
+import { TalentTreeWindow } from "../apps/talent-tree-window.js";
+import { equipmentTalentOwnsModifier } from "../services/talent-tree-service.mjs";
+import { buildEquipmentModifierAttachment } from "../utils/equipment-modifier-attachment.mjs";
 import { openAttackEditor } from "../apps/attack-editor.js";
 import { attackDefenseConfiguration, presentAttackDefenses } from "../utils/attack-defense.mjs";
 import { createDefaultAttack } from "../utils/equipment-resolution.mjs";
@@ -84,6 +87,19 @@ export class GurpsItemSheet extends ItemSheet {
     constructor(...args) {
         super(...args);
         this._aliasesExpanded = false;
+    }
+
+    _getHeaderButtons() {
+        const buttons = super._getHeaderButtons();
+        if (this.item.type === "equipment" && this.item.isOwner && this.item.parent?.documentName === "Actor") {
+            buttons.unshift({
+                label: game.i18n.localize("GUM.Talents.UpgradeTitle"),
+                class: "gum-open-equipment-upgrades",
+                icon: "fas fa-sitemap",
+                onclick: () => (this._equipmentUpgradeWindow ??= new TalentTreeWindow(this.item)).render(true)
+            });
+        }
+        return buttons;
     }
 
     static get defaultOptions() {
@@ -1308,6 +1324,7 @@ if (this.item?.type === "equipment") {
             ev.preventDefault(); 
             const modId = $(ev.currentTarget).closest('[data-modifier-id]').data('modifier-id'); 
             if (!modId) return; 
+            if (equipmentTalentOwnsModifier(this.item, modId)) return ui.notifications.warn(game.i18n.localize("GUM.Talents.RemoveUpgradeInTree"));
             const confirmed = await Dialog.confirm({ 
                 title: "Remover modificador de equipamento", 
                 content: "<p>Tem certeza que deseja remover este modificador?</p>" 
@@ -1610,19 +1627,8 @@ html.find('.delete-modifier').click(async ev => {
 
     async _attachDroppedEquipmentModifier(modifier) {
         const id = foundry.utils.randomID();
-        const clone = (value, fallback = {}) => foundry.utils.deepClone(value ?? fallback);
-        await this.item.update({ [`system.eqp_modifiers.${id}`]: {
-            id, name: modifier.name, cost_adjustment: modifier.system.cost_adjustment,
-            cost_factor: modifier.system.cost_factor, weight_mod: modifier.system.weight_mod,
-            enabled: modifier.system.enabled !== false, level: modifier.system.level ?? 1,
-            adjustment_schema: modifier.system.adjustment_schema ?? 0,
-            cost_adjustment_data: clone(modifier.system.cost_adjustment_data),
-            weight_adjustment_data: clone(modifier.system.weight_adjustment_data),
-            features_data: clone(modifier.system.features_data, []),
-            gcs_features_unmapped: clone(modifier.system.gcs_features_unmapped, []),
-            tech_level: modifier.system.tech_level, group: modifier.system.group,
-            ref: modifier.system.ref, source_uuid: modifier.uuid
-        } });
+        const attachment = buildEquipmentModifierAttachment(modifier.toObject(), id, modifier.uuid);
+        await this.item.update({ [`system.eqp_modifiers.${id}`]: attachment });
         ui.notifications.info(game.i18n.format("GUM.ItemAttachments.Added", { name: modifier.name }));
     }
 

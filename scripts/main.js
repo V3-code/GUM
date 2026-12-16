@@ -14,6 +14,7 @@ import { GurpsItemSheet } from "../module/item/gurps-item-sheet.js";
 import { MoneySourceSheet } from "../module/item/money-source-sheet.js";
 import { TemplateItemSheet } from "../module/item/template-item-sheet.js";
 import { TalentTreeSheet } from "../module/item/talent-tree-sheet.js";
+import { hasEquipmentTalentUpgrades } from "../module/services/talent-tree-service.mjs";
 import { migrateLegacyStatusBindingSource, migrateRetiredBundledSources, registerSystemSettings, retireLegacyStatusBindingSources } from "../module/settings.js";
 import { GumPreviewDialog } from "../module/apps/preview-dialog.js";
 import DamageApplicationWindow from './apps/damage-application.js';
@@ -3691,6 +3692,11 @@ Hooks.on("createItem", async (item, options, userId) => {
     });
 
     Hooks.on("preUpdateItem", (item, changes, options = {}) => {
+        const quantity = changes["system.quantity"] ?? changes.system?.quantity;
+        if (item.type === "equipment" && Number(quantity) > 1 && hasEquipmentTalentUpgrades(item)) {
+            ui.notifications.warn(game.i18n.localize("GUM.Talents.UpgradedEquipmentStack"));
+            return false;
+        }
         if (options.gumSkipResourceChangeEvents || !item.parent) return;
         options.gumResourceChangeEvents = captureItemResourceChanges(item, changes, {
             eventData: options.gumEventData,

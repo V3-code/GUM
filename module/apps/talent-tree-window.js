@@ -1,10 +1,10 @@
 import { GumPreviewDialog } from "./preview-dialog.js";
 import { evaluateTalentDraft, prepareTalentReward, talentPrerequisiteIds, talentRewardLevel } from "../utils/talent-tree.mjs";
 import {
-  adjustTalentBudget, enrollInTalentTree, findEquivalentTalentItem, getTalentTree, linkTalentItem,
-  listTalentTrees, purchaseTalents, revokeTalent, talentEnrollments, talentPurchaseSignature
+  adjustTalentBudget, enrollInTalentTree, findEquivalentTalentItem, getEnrolledTalentTree, isSingleTalentEquipment, linkTalentItem,
+  listTalentTrees, purchaseTalents, revokeTalent, talentEnrollments, talentPurchaseSignature, talentScope
 } from "../services/talent-tree-service.mjs";
-import { createLeadershipTree } from "../services/talent-tree-example.mjs";
+import { createArmorUpgradeTree, createLeadershipTree } from "../services/talent-tree-example.mjs";
 import { drawTalentConnections, layoutTalentTier } from "./talent-tree-graph.mjs";
 
 const t = (key, data) => data ? game.i18n.format(`GUM.Talents.${key}`, data) : game.i18n.localize(`GUM.Talents.${key}`);
@@ -12,9 +12,11 @@ const escape = value => foundry.utils.escapeHTML(String(value ?? ""));
 const stateIcons = { blocked: "fa-lock", available: "fa-circle", selected: "fa-check", acquired: "fa-circle-check" };
 
 export class TalentTreeWindow extends Application {
-  constructor(actor) {
+  constructor(subject) {
     super();
-    this.actor = actor;
+    this.subject = subject;
+    this.equipment = talentScope(subject) === "equipment";
+    this.subjectUpdateHook = this.equipment ? "updateItem" : "updateActor";
     this.drafts = new Map();
     this.inspectedTalents = new Map();
   }
@@ -30,20 +32,22 @@ export class TalentTreeWindow extends Application {
     });
   }
 
-  get title() { return `${t("Title")} · ${this.actor.name}`; }
+  get title() { return `${t(this.equipment ? "UpgradeTitle" : "Title")} · ${this.subject.name}`; }
 
   async getData() {
-    const enrollments = talentEnrollments(this.actor);
+    const enrollments = talentEnrollments(this.subject);
     this.activeUuid = enrollments.some(record => record.uuid === this.activeUuid) ? this.activeUuid : enrollments[0]?.uuid;
-    const definitions = await Promise.all(enrollments.map(record => getTalentTree(record.uuid)));
+    const definitions = await Promise.all(enrollments.map(record => getEnrolledTalentTree(this.subject, record)));
     const tabs = enrollments.map((record, index) => ({ name: definitions[index]?.name || record.name, uuid: record.uuid,
       active: record.uuid === this.activeUuid }));
     const index = enrollments.findIndex(record => record.uuid === this.activeUuid);
     const tree = definitions[index];
     const record = enrollments[index];
-    const context = { tabs, unavailable: record && !tree, gm: game.user.isGM, picking: this.picking };
+    const canBuy = !this.equipment || isSingleTalentEquipment(this.subject);
+    const context = { tabs, unavailable: record && !tree, gm: game.user.isGM, picking: this.picking,
+      equipment: this.equipment, canBuy, canEditTree: game.user.isGM && typeof tree?.update === "function" };
     if (this.picking) {
-      context.catalog = (await listTalentTrees()).filter(item => !enrollments.some(entry => entry.uuid === item.uuid));
+      context.catalog = (await listTalentTrees(talentScope(this.subject))).filter(item => !enrollments.some(entry => entry.uuid === item.uuid));
       return context;
     }
     if (!tree) return context;
@@ -51,7 +55,7 @@ export class TalentTreeWindow extends Application {
     const plan = evaluateTalentDraft(tree.system, record, ids);
     const names = new Map(tree.system.nodes.map(node => [node.id, node.reward.name]));
     const quantity = tree.system.mode === "quantity";
-    const units = t(quantity ? "Quantity" : "Points");
+    const units = this.#units(tree.system.mode);
     const tiers = tree.system.tiers.map((tier, index) => {
       const nodes = tree.system.nodes.filter(node => node.tierId === tier.id);
       const { connections, laneCount } = layoutTalentTier(nodes);
@@ -63,7 +67,7 @@ export class TalentTreeWindow extends Application {
           const status = plan.status.get(node.id);
           const reason = this.#reason(status, units, names);
           const level = status.state === "acquired" ? status.level : node.level ?? talentRewardLevel(node.reward);
-          const canLink = game.user.isGM && status.state !== "acquired" && this.actor.items.some(item => item.type === node.reward.type);
+          const canLink = !this.equipment && game.user.isGM && status.state !== "acquired" && this.subject.items.some(item => item.type === node.reward.type);
           const requested = ids.includes(node.id);
           const points = quantity ? status.points : status.cost;
           const requirements = talentPrerequisiteIds(node);
@@ -74,7 +78,7 @@ export class TalentTreeWindow extends Application {
             price: points == null ? null : t("PointBadge", { points }), connections: JSON.stringify(connections.get(node.id)),
             acquired: status.state === "acquired", stateIcon: stateIcons[status.state],
             tooltip: [node.reward.name, levelLabel, status.cost == null ? null : `${status.cost} ${units}`,
-              reason || stateLabel, quantity && points != null ? t("ItemCost", { points }) : null,
+              reason || stateLabel, quantity && points != null ? t(this.equipment ? "UpgradeCost" : "ItemCost", { points }) : null,
               requirements.length && !status.missing ? this.#requires(requirements, names) : null].filter(Boolean).join("\n") };
         })
       };
@@ -100,7 +104,7 @@ export class TalentTreeWindow extends Application {
     });
     return { ...context, tree, tiers, units, drafted: plan.drafted, balance: plan.balance,
       available: plan.balance + plan.drafted, canRemoveBudget: plan.balance + plan.drafted >= 1,
-      hasDraft: ids.length > 0, valid: plan.valid && plan.pending.size > 0,
+      hasDraft: ids.length > 0, valid: canBuy && plan.valid && plan.pending.size > 0,
       maxNodes: Math.max(1, ...tiers.map(tier => tier.nodes.length)), relationships,
       feedback: this.feedback, archived: record.acquisitions.filter(entry => !names.has(entry.nodeId)) };
   }
@@ -118,10 +122,14 @@ export class TalentTreeWindow extends Application {
     return new Intl.ListFormat(game.i18n.lang).format(ids.map(id => names.get(id) || id));
   }
 
+  #units(mode) {
+    return t(mode === "quantity" ? "Quantity" : this.equipment ? "UpgradeUnits" : "Points");
+  }
+
   activateListeners(html) {
     super.activateListeners(html);
-    this.actorHook ??= Hooks.on("updateActor", actor => {
-      if (actor.uuid === this.actor.uuid && this.rendered && !this.busy) this.render();
+    this.subjectHook ??= Hooks.on(this.subjectUpdateHook, subject => {
+      if (subject.uuid === this.subject.uuid && this.rendered && !this.busy) this.render();
     });
     this.treeHook ??= Hooks.on("updateItem", item => {
       if (item.type === "talent_tree" && this.rendered && !this.busy) this.render();
@@ -209,45 +217,53 @@ export class TalentTreeWindow extends Application {
       return;
     }
     if (action === "sample" || action === "enroll") {
-      const uuid = action === "sample" ? (await createLeadershipTree())?.uuid : id;
+      if (this.equipment && !isSingleTalentEquipment(this.subject)) return "SingleEquipment";
+      const sample = this.equipment ? createArmorUpgradeTree : createLeadershipTree;
+      const uuid = action === "sample" ? (await sample())?.uuid : id;
       if (!uuid) return "TreeUnavailable";
-      const error = await enrollInTalentTree(this.actor, uuid);
+      const error = await enrollInTalentTree(this.subject, uuid);
       if (error) return error;
       this.activeUuid = uuid;
       this.picking = false;
       return;
     }
+    if (action === "create-upgrades" && this.equipment && game.user.isGM) {
+      const tree = await Item.create({ type: "talent_tree", name: t("NewUpgradeTree"), system: { scope: "equipment" } });
+      tree?.sheet?.render(true);
+      return;
+    }
     const uuid = this.activeUuid;
-    const tree = await getTalentTree(uuid);
-    const record = talentEnrollments(this.actor).find(entry => entry.uuid === uuid);
-    if (!tree || !record) return "TreeUnavailable";
+    const record = talentEnrollments(this.subject).find(entry => entry.uuid === uuid);
+    const tree = record && await getEnrolledTalentTree(this.subject, record);
+    if (!tree) return "TreeUnavailable";
     const drafts = this.drafts.get(uuid) || [];
     if (action === "details") return this.#preview(id, tree);
-    if (action === "edit" && game.user.isGM) { tree.sheet.render(true); return; }
+    if (action === "edit" && game.user.isGM) { tree.sheet?.render(true); return; }
     if (action === "cancel") { this.drafts.delete(uuid); return; }
     if (action === "grant" || action === "remove-budget") {
       const amount = Number(this.element.find("[name=talent-budget]").val());
       if (!Number.isSafeInteger(amount) || amount <= 0) return "InvalidGrant";
-      return adjustTalentBudget(this.actor, uuid, action === "grant" ? amount : -amount);
+      return adjustTalentBudget(this.subject, uuid, action === "grant" ? amount : -amount);
     }
-    if (action === "link" && game.user.isGM) {
+    if (action === "link" && !this.equipment && game.user.isGM) {
       const node = tree.system.nodes.find(entry => entry.id === id);
-      const itemIds = new Set(talentEnrollments(this.actor).flatMap(entry => entry.acquisitions.map(acquisition => acquisition.itemId)));
-      const items = this.actor.items.filter(item => item.type === node?.reward.type && !itemIds.has(item.id));
+      const itemIds = new Set(talentEnrollments(this.subject).flatMap(entry => entry.acquisitions.map(acquisition => acquisition.itemId)));
+      const items = this.subject.items.filter(item => item.type === node?.reward.type && !itemIds.has(item.id));
       if (!items.length) return "NoLinkableItems";
-      const proposed = findEquivalentTalentItem(this.actor, node)?.id;
+      const proposed = findEquivalentTalentItem(this.subject, node)?.id;
       const options = items.map(item => `<option value="${escape(item.id)}" ${item.id === proposed ? "selected" : ""}>${escape(item.name)}</option>`).join("");
       const itemId = await Dialog.prompt({ title: t("LinkExisting"), rejectClose: false,
         content: `<label>${escape(t("ChooseEquivalent", { name: node.reward.name }))}<select name="talent-link">${options}</select></label>`,
         callback: html => html.find("[name=talent-link]").val() });
-      if (itemId) return linkTalentItem(this.actor, uuid, id, itemId);
+      if (itemId) return linkTalentItem(this.subject, uuid, id, itemId);
       return;
     }
     if (action === "revoke") {
-      const confirmed = await Dialog.confirm({ title: t("Revoke"), content: `<p>${escape(t("RevokeConfirm"))}</p>`, defaultYes: false });
-      if (confirmed) return revokeTalent(this.actor, uuid, id);
+      const confirmed = await Dialog.confirm({ title: t("Revoke"), content: `<p>${escape(t(this.equipment ? "RevokeUpgradeConfirm" : "RevokeConfirm"))}</p>`, defaultYes: false });
+      if (confirmed) return revokeTalent(this.subject, uuid, id);
       return;
     }
+    if (this.equipment && !isSingleTalentEquipment(this.subject)) return "SingleEquipment";
     const plan = evaluateTalentDraft(tree.system, record, drafts);
     if (action === "toggle") {
       this.focusNode = id;
@@ -258,9 +274,9 @@ export class TalentTreeWindow extends Application {
       } else {
         const node = tree.system.nodes.find(entry => entry.id === id);
         const status = plan.status.get(id);
-        if (status?.state === "available" && !findEquivalentTalentItem(this.actor, node)) this.drafts.set(uuid, [...drafts, id]);
-        else if (status) this.feedback = status.state === "available" ? t("EquivalentItem")
-          : this.#reason(status, t(tree.system.mode === "quantity" ? "Quantity" : "Points"),
+        if (status?.state === "available" && !findEquivalentTalentItem(this.subject, node)) this.drafts.set(uuid, [...drafts, id]);
+        else if (status) this.feedback = status.state === "available" ? t(this.equipment ? "EquivalentEquipmentModifier" : "EquivalentItem")
+          : this.#reason(status, this.#units(tree.system.mode),
             new Map(tree.system.nodes.map(entry => [entry.id, entry.reward.name]))) || t(`State.${status.state}`);
       }
       return;
@@ -273,33 +289,37 @@ export class TalentTreeWindow extends Application {
         if (points != null) details.push(t("PointBadge", { points }));
         return `<li>${escape(details.join(" · "))}</li>`;
       }).join("");
-      const units = t(tree.system.mode === "quantity" ? "Quantity" : "Points");
+      const units = this.#units(tree.system.mode);
       const review = t("ReviewSpend", { amount: plan.drafted, units, balance: plan.balance });
       const confirmed = await Dialog.confirm({ title: t("Review"), content: `<p>${escape(review)}</p><ul>${items}</ul>`, defaultYes: false });
       if (!confirmed) return;
-      const error = await purchaseTalents(this.actor, uuid, drafts, talentPurchaseSignature(tree.system.mode, plan.pending));
+      const error = await purchaseTalents(this.subject, uuid, drafts, talentPurchaseSignature(tree.system.mode, plan.pending));
       if (!error) this.drafts.delete(uuid);
       return error;
     }
   }
 
   async #preview(id, tree = null) {
-    tree ??= await getTalentTree(this.activeUuid);
+    if (!tree) {
+      const record = talentEnrollments(this.subject).find(entry => entry.uuid === this.activeUuid);
+      if (record) tree = await getEnrolledTalentTree(this.subject, record);
+    }
     const node = tree?.system.nodes.find(entry => entry.id === id);
     if (!node) return "InvalidTalent";
-    const prepared = prepareTalentReward(node);
+    const prepared = prepareTalentReward(node, tree.system.scope);
     if (!prepared) return "InvalidTalent";
     const level = talentRewardLevel(prepared.reward);
     const extraTags = prepared.reward.type === "skill" || level == null || level === "" ? [] : [{ label: t("Level"), value: level }];
-    const tags = GumPreviewDialog.buildItemTags(prepared.reward, { characterPointCost: prepared.points, extraTags });
-    await GumPreviewDialog.showItem(prepared.reward, { actor: this.actor, sendToChat: false, tags });
+    if (this.equipment) extraTags.push({ label: t("UpgradePoints"), value: prepared.points });
+    const tags = GumPreviewDialog.buildItemTags(prepared.reward, { characterPointCost: this.equipment ? null : prepared.points, extraTags });
+    await GumPreviewDialog.showItem(prepared.reward, { actor: this.equipment ? this.subject.actor : this.subject, sendToChat: false, tags });
   }
 
   async close(options) {
     this.boardResize?.disconnect();
-    if (this.actorHook != null) Hooks.off("updateActor", this.actorHook);
+    if (this.subjectHook != null) Hooks.off(this.subjectUpdateHook, this.subjectHook);
     if (this.treeHook != null) Hooks.off("updateItem", this.treeHook);
-    this.actorHook = this.treeHook = null;
+    this.subjectHook = this.treeHook = null;
     this.drafts.clear();
     this.inspectedTalents.clear();
     this.picking = false;

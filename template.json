@@ -1117,6 +1117,7 @@
     },
     "talent_tree": {
       "templates": ["base"],
+      "scope": "actor",
       "mode": "points",
       "selfEnroll": false,
       "tiers": [],

@@ -1,4 +1,4 @@
-import { hasNegativeTalentCost, prepareTalentReward, TALENT_REWARD_TYPES, talentPrerequisiteIds, talentPrerequisiteOptions, validateTalentDefinition } from "../utils/talent-tree.mjs";
+import { hasNegativeTalentCost, prepareTalentReward, talentRewardTypes, talentPrerequisiteIds, talentPrerequisiteOptions, validateTalentDefinition } from "../utils/talent-tree.mjs";
 
 const { ItemSheet } = foundry.appv1.sheets;
 const t = key => game.i18n.localize(`GUM.Talents.${key}`);
@@ -23,19 +23,23 @@ export class TalentTreeSheet extends ItemSheet {
     const context = await super.getData(options);
     this.draft ??= this.item.toObject();
     const { name, system } = this.draft;
+    const scope = system.scope ?? "actor";
+    const equipment = scope === "equipment";
     const names = new Map(system.nodes.map(node => [node.id, node.reward.name]));
     const tierOptions = Object.fromEntries(system.tiers.map((tier, index) => [tier.id, game.i18n.format("GUM.Talents.Tier", { number: index + 1 })]));
     return {
-      ...context, name, system, tierOptions, canEdit: this.isEditable && game.user.isGM,
+      ...context, name, system, tierOptions, equipment, scope, canEdit: this.isEditable && game.user.isGM,
+      canChangeScope: !system.nodes.length && !this.item.system.nodes?.length,
+      scopes: { actor: t("ActorScope"), equipment: t("EquipmentScope") },
       modes: { points: t("Points"), quantity: t("Quantity") },
       tiers: system.tiers.map((tier, index) => ({
         ...tier, number: index + 1,
         nodes: system.nodes.filter(node => node.tierId === tier.id).map(node => {
           const alternatives = talentPrerequisiteOptions(node, system.tiers, system.nodes);
           return {
-            ...node, cost: this.#cost(node), hasAlternatives: alternatives.length > 0,
+            ...node, cost: this.#cost(node), upgradePoints: node.points ?? 1, hasAlternatives: alternatives.length > 0,
             hasLevel: node.reward.type !== "advantage" || node.reward.system.can_level || node.level != null,
-            levelLabel: t(node.reward.type === "advantage" || node.reward.system.can_level ? "Level" : "RelativeLevel"),
+            levelLabel: t(equipment || node.reward.type === "advantage" || node.reward.system.can_level ? "Level" : "RelativeLevel"),
             prerequisites: talentPrerequisiteIds(node).map(id => ({ id, name: names.get(id) || id })),
             alternatives: Object.fromEntries(alternatives.map(other => [other.id, other.reward.name]))
           };
@@ -46,9 +50,10 @@ export class TalentTreeSheet extends ItemSheet {
 
   #cost(node) {
     try {
-      const prepared = prepareTalentReward(node);
+      const scope = this.draft.system.scope;
+      const prepared = prepareTalentReward(node, scope);
       if (prepared?.negativeCost) return t("NegativeCost");
-      if (prepared?.points != null) return game.i18n.format("GUM.Talents.ItemCost", { points: prepared.points });
+      if (prepared?.points != null) return game.i18n.format(`GUM.Talents.${scope === "equipment" ? "UpgradeCost" : "ItemCost"}`, { points: prepared.points });
     } catch { /* Invalid item cost is marked by its placeholder. */ }
     return "—";
   }
@@ -58,11 +63,14 @@ export class TalentTreeSheet extends ItemSheet {
     const { system } = this.draft;
     this.draft.name = form.elements.name.value.trim();
     system.mode = form.elements.mode.value;
+    if (!form.elements.scope.disabled) system.scope = form.elements.scope.value;
     system.selfEnroll = form.elements.selfEnroll.checked;
     for (const tier of system.tiers) tier.threshold = Number(form.elements[`threshold-${tier.id}`].value);
     for (const node of system.nodes) {
       const level = form.elements[`level-${node.id}`]?.value;
       if (level !== undefined) node.level = level === "" ? null : Number(level);
+      const points = form.elements[`points-${node.id}`]?.value;
+      if (points !== undefined) node.points = points === "" ? 1 : Number(points);
       node.tierId = form.elements[`tier-${node.id}`]?.value ?? node.tierId;
     }
   }
@@ -70,12 +78,12 @@ export class TalentTreeSheet extends ItemSheet {
   activateListeners(html) {
     super.activateListeners(html);
     if (!this.isEditable || !game.user.isGM) return;
-    html.on("input", ".talent-editor-level", event => {
+    html.on("input", "[data-talent-price-field]", event => {
       this.#readForm();
-      const node = this.draft.system.nodes.find(entry => entry.id === event.currentTarget.dataset.talentLevel);
+      const node = this.draft.system.nodes.find(entry => entry.id === event.currentTarget.dataset.talentPriceField);
       if (node) html.find(`[data-cost="${node.id}"]`).text(this.#cost(node));
     });
-    html.on("change", ".talent-tier-select", () => {
+    html.on("change", ".talent-tier-select, [name=scope]", () => {
       this.#readForm();
       this.render();
     });
@@ -109,7 +117,7 @@ export class TalentTreeSheet extends ItemSheet {
         const node = system.nodes.find(entry => entry.id === id);
         const source = await fromUuid(node.sourceUuid).catch(() => null);
         if (!source) return ui.notifications.warn(t("MissingSource"));
-        if (!TALENT_REWARD_TYPES.includes(source.type)) return ui.notifications.warn(t("UnsupportedReward"));
+        if (!talentRewardTypes(system.scope).includes(source.type)) return ui.notifications.warn(t(system.scope === "equipment" ? "UnsupportedEquipmentReward" : "UnsupportedReward"));
         const reward = this.#snapshot(source);
         if (hasNegativeTalentCost({ ...node, reward })) return ui.notifications.warn(t("NegativeCost"));
         node.reward = reward;
@@ -124,8 +132,9 @@ export class TalentTreeSheet extends ItemSheet {
       const drag = dragData(event.originalEvent ?? event);
       if (drag.type !== "Item" || !drag.uuid) return;
       const source = await fromUuid(drag.uuid).catch(() => null);
-      if (!source || source.parent || !TALENT_REWARD_TYPES.includes(source.type)) {
-        return ui.notifications.warn(t("UnsupportedReward"));
+      const { scope } = this.draft.system;
+      if (!source || source.parent || !talentRewardTypes(scope).includes(source.type)) {
+        return ui.notifications.warn(t(scope === "equipment" ? "UnsupportedEquipmentReward" : "UnsupportedReward"));
       }
       const tierId = event.currentTarget.dataset.talentDrop;
       const reward = this.#snapshot(source);
@@ -147,7 +156,7 @@ export class TalentTreeSheet extends ItemSheet {
     if (!game.user.isGM || !this.isEditable) return;
     this.#readForm();
     const { name, system } = this.draft;
-    const error = validateTalentDefinition(system.tiers, system.nodes);
+    const error = validateTalentDefinition(system.tiers, system.nodes, system.scope);
     if (error) return ui.notifications.warn(t(error));
     if (!name) return ui.notifications.warn(t("MissingName"));
     for (const node of system.nodes) node.requires = talentPrerequisiteIds(node);

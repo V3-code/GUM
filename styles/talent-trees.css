@@ -241,6 +241,8 @@
 .talent-editor-node img { width: 30px; height: 30px; object-fit: cover; border: 0; }
 .talent-editor-node span { align-self: center; }
 .talent-editor-node small { color: var(--talent-brass); }
+.talent-editor-values { display: flex; flex-wrap: wrap; gap: 6px; }
+.talent-editor-values label { flex: 1 0 64px; }
 .talent-editor-prerequisites { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .talent-editor-prerequisites:empty { display: none; }
 .talent-editor-prerequisites select { width: auto; max-width: 100%; }

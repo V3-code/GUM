@@ -2,15 +2,29 @@ import { calculateItemTraitCost } from "./trait-cost.mjs";
 import { calculateAbilityPoints } from "./relative-skill-points.mjs";
 
 export const TALENT_REWARD_TYPES = ["advantage", "skill", "spell", "power"];
+const EQUIPMENT_REWARD_TYPES = ["eqp_modifier"];
+
+export function talentRewardTypes(scope) {
+  return scope === "equipment" ? EQUIPMENT_REWARD_TYPES : TALENT_REWARD_TYPES;
+}
 
 export function talentRewardLevel(reward) {
+  if (reward.type === "eqp_modifier") return reward.system.level ?? 1;
   return reward.type === "advantage" || reward.system.can_level ? reward.system.level : reward.system.skill_level;
 }
 
-export function prepareTalentReward(node) {
-  if (!TALENT_REWARD_TYPES.includes(node.reward?.type)) return null;
+export function prepareTalentReward(node, scope = "actor") {
+  if (!talentRewardTypes(scope).includes(node.reward?.type)) return null;
   const reward = structuredClone(node.reward);
   const system = reward.system;
+  if (scope === "equipment") {
+    const points = node.points ?? 1;
+    const level = node.level ?? Number(system.level ?? 1);
+    if (!Number.isSafeInteger(points) || points < 0 || !Number.isSafeInteger(level) || level < 0) return null;
+    system.level = level;
+    system.enabled = true;
+    return { reward, points };
+  }
   if (node.level !== null && node.level !== undefined) {
     if (system.can_level || reward.type === "advantage") system.level = node.level;
     else {
@@ -67,16 +81,18 @@ export function talentPrerequisiteOptions(node, tiers, nodes) {
     && !selected.has(candidate.id) && !reachesTalent(candidate.id, node.id, nodesById));
 }
 
-export function validateTalentDefinition(tiers, nodes) {
+export function validateTalentDefinition(tiers, nodes, scope = "actor") {
   const positions = new Map(tiers.map((tier, index) => [tier.id, index]));
   const byId = new Map(nodes.map(node => [node.id, node]));
   for (const [index, tier] of tiers.entries()) {
     if (!Number.isSafeInteger(tier.threshold) || tier.threshold < (index ? tiers[index - 1].threshold : 0)) return "InvalidThreshold";
   }
   for (const node of nodes) {
-    if (!TALENT_REWARD_TYPES.includes(node.reward?.type)) return "UnsupportedReward";
+    if (!talentRewardTypes(scope).includes(node.reward?.type)) return scope === "equipment" ? "UnsupportedEquipmentReward" : "UnsupportedReward";
     if (!positions.has(node.tierId) || (node.level != null && !Number.isFinite(node.level))) return "InvalidTalent";
-    if (hasNegativeTalentCost(node)) return "NegativeCost";
+    if (scope === "equipment") {
+      if (!prepareTalentReward(node, scope)) return "InvalidUpgradePrice";
+    } else if (hasNegativeTalentCost(node)) return "NegativeCost";
     for (const id of talentPrerequisiteIds(node)) {
       const prerequisite = byId.get(id);
       if (!prerequisite || positions.get(prerequisite.tierId) > positions.get(node.tierId) || reachesTalent(id, node.id, byId)) {
@@ -101,7 +117,7 @@ export function evaluateTalentDraft(tree, enrollment, selectedIds) {
   function getStatus(node) {
     const tier = tierById.get(node.tierId);
     let prepared;
-    try { prepared = prepareTalentReward(node); } catch { prepared = null; }
+    try { prepared = prepareTalentReward(node, tree.scope); } catch { prepared = null; }
     const cost = prepared && !prepared.negativeCost ? (mode === "quantity" ? 1 : prepared.points) : null;
     if (acquired.has(node.id)) {
       const entry = acquired.get(node.id);

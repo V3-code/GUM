@@ -8,6 +8,8 @@
     <button class="talent-add-tree" type="button" data-talent-action="browse"><i class="fas fa-plus" aria-hidden="true"></i> {{localize "GUM.Talents.AddTree"}}</button>
   </header>
 
+  {{#if equipment}}{{#unless canBuy}}<p class="talent-empty">{{localize "GUM.Talents.SingleEquipment"}}</p>{{/unless}}{{/if}}
+
   {{#if picking}}
     <section class="talent-tree-scroll talent-catalog">
       <header><h2>{{localize "GUM.Talents.AvailableTrees"}}</h2><button type="button" data-talent-action="back">{{localize "GUM.Talents.Back"}}</button></header>
@@ -16,7 +18,14 @@
         <img src="{{img}}" alt=""><span>{{name}}{{#if origin}} <small>{{origin}}</small>{{/if}}</span><i class="fas fa-plus"></i>
       </button>
       {{else}}<p>{{localize "GUM.Talents.EmptyCatalog"}}</p>{{/each}}
-      {{#if gm}}<button type="button" data-talent-action="sample"><i class="fas fa-flag"></i> {{localize "GUM.Talents.AddExample"}}</button>{{/if}}
+      {{#if gm}}
+        {{#if equipment}}
+          <button type="button" data-talent-action="create-upgrades"><i class="fas fa-plus" aria-hidden="true"></i> {{localize "GUM.Talents.CreateUpgradeTree"}}</button>
+          <button type="button" data-talent-action="sample" {{#unless canBuy}}disabled{{/unless}}><i class="fas fa-flag" aria-hidden="true"></i> {{localize "GUM.Talents.AddUpgradeExample"}}</button>
+        {{else}}
+          <button type="button" data-talent-action="sample"><i class="fas fa-flag" aria-hidden="true"></i> {{localize "GUM.Talents.AddExample"}}</button>
+        {{/if}}
+      {{/if}}
     </section>
   {{else if tree}}
     <section class="talent-heading">
@@ -96,7 +105,7 @@
     </div>
     {{#if gm}}
     <div class="talent-gm-controls">
-      <button type="button" data-talent-action="edit"><i class="fas fa-pen"></i> {{localize "GUM.Talents.EditTree"}}</button>
+      {{#if canEditTree}}<button type="button" data-talent-action="edit"><i class="fas fa-pen"></i> {{localize "GUM.Talents.EditTree"}}</button>{{/if}}
       <input name="talent-budget" type="number" min="1" step="1" value="1" aria-label="{{localize 'GUM.Talents.BudgetAmount'}}">
       <button type="button" data-talent-action="grant" title="{{localize 'GUM.Talents.Grant'}}" aria-label="{{localize 'GUM.Talents.Grant'}}"><i class="fas fa-plus" aria-hidden="true"></i> <span>{{localize "GUM.Talents.Grant"}}</span></button>
       <button type="button" data-talent-action="remove-budget" title="{{localize 'GUM.Talents.RemoveBudget'}}" aria-label="{{localize 'GUM.Talents.RemoveBudget'}}" {{#unless canRemoveBudget}}disabled{{/unless}}><i class="fas fa-minus" aria-hidden="true"></i> <span>{{localize "GUM.Talents.RemoveBudget"}}</span></button>
