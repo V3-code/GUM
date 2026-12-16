@@ -151,7 +151,7 @@ export class GumPreviewDialog {
         add("Efeitos", Array.isArray(s.effects) ? s.effects.length : null);
         break;
       case "modifier":
-        add("Custo", s.cost);
+        add(game.i18n.localize("GUM.Talents.TraitModifierAdjustment"), s.cost);
         add("Nível", s.level);
         add("Efeito", s.applied_effect);
         break;

@@ -110,22 +110,29 @@ export function talentBudgetModes(mode) {
   return mode === "mixed" ? ["points", "quantity"] : [mode];
 }
 
-export function equipmentTalentBudget(mode, node) {
-  return mode === "mixed" ? node.budget ?? "points" : mode;
+export function usesItemTalentBudgets(scope) {
+  return scope === "equipment" || scope === "trait";
 }
 
-function equipmentPayment(mode, node, prepared) {
-  const budget = equipmentTalentBudget(mode, node);
+export function itemTalentBudget(mode, node) {
+  if (mode !== "mixed") return mode;
+  const unpricedModifier = node.reward.type === "modifier" && node.reward.system.points == null;
+  return node.budget ?? (unpricedModifier ? "quantity" : "points");
+}
+
+function itemTalentPayment(mode, node, prepared) {
+  const budget = itemTalentBudget(mode, node);
   if (budget === "quantity") {
     const amount = node.choices ?? 1;
     return Number.isSafeInteger(amount) && amount > 0 ? { budget, amount } : null;
   }
   const amount = prepared.points;
-  const validAmount = node.reward.type === "effect" ? Number.isSafeInteger(amount) : Number.isFinite(amount);
+  const fixedPrice = ["effect", "modifier"].includes(node.reward.type);
+  const validAmount = fixedPrice ? Number.isSafeInteger(amount) : Number.isFinite(amount);
   return budget === "points" && validAmount && amount >= 0 ? { budget, amount } : null;
 }
 
-export function equipmentAcquisitionPayment(entry, enrollment, mode) {
+export function itemTalentAcquisitionPayment(entry, enrollment, mode) {
   if (entry.payment) return entry.payment;
   const original = enrollment.definition?.system?.mode ?? mode;
   const budget = original === "quantity" ? "quantity" : "points";
@@ -135,16 +142,16 @@ export function equipmentAcquisitionPayment(entry, enrollment, mode) {
 export function talentBudgetSpent(budget, enrollment, tree = null) {
   return (enrollment.acquisitions || []).reduce((total, entry) => {
     if (entry.waived) return total;
-    if (!["equipment", "trait"].includes(tree?.scope)) return total + talentUnits(budget, entry);
-    const payment = equipmentAcquisitionPayment(entry, enrollment, tree.mode);
+    if (!usesItemTalentBudgets(tree?.scope)) return total + talentUnits(budget, entry);
+    const payment = itemTalentAcquisitionPayment(entry, enrollment, tree.mode);
     return total + (payment.budget === budget ? payment.amount : 0);
   }, 0);
 }
 
 function acquisitionInvestment(tree, enrollment, entry) {
-  if (!["equipment", "trait"].includes(tree.scope)) return talentUnits(tree.mode, entry);
+  if (!usesItemTalentBudgets(tree.scope)) return talentUnits(tree.mode, entry);
   if (tree.mode === "mixed") return 1;
-  const payment = equipmentAcquisitionPayment(entry, enrollment, tree.mode);
+  const payment = itemTalentAcquisitionPayment(entry, enrollment, tree.mode);
   return payment.budget === tree.mode ? payment.amount : 0;
 }
 
@@ -176,8 +183,7 @@ export function talentPrerequisiteOptions(node, tiers, nodes) {
 }
 
 export function validateTalentDefinition(tiers, nodes, scope = "actor", mode = "points") {
-  if (scope === "trait" && mode !== "quantity") return "InvalidUpgradeMode";
-  if (!(["points", "quantity"].includes(mode) || (scope === "equipment" && mode === "mixed"))) return "InvalidUpgradeMode";
+  if (!(["points", "quantity"].includes(mode) || (usesItemTalentBudgets(scope) && mode === "mixed"))) return "InvalidUpgradeMode";
   const positions = new Map(tiers.map((tier, index) => [tier.id, index]));
   const byId = new Map(nodes.map(node => [node.id, node]));
   for (const [index, tier] of tiers.entries()) {
@@ -187,19 +193,20 @@ export function validateTalentDefinition(tiers, nodes, scope = "actor", mode = "
     if (!talentRewardTypes(scope).includes(node.reward?.type)) return scope === "trait" ? "UnsupportedTraitReward"
       : scope === "equipment" ? "UnsupportedEquipmentReward" : "UnsupportedReward";
     if (!positions.has(node.tierId) || (node.level != null && !Number.isFinite(node.level))) return "InvalidTalent";
-    if (scope === "equipment") {
-      if (node.reward.type === "effect" && !prepareEquipmentUpgradeEffect(node)) return "InvalidUpgradeEffect";
+    if (usesItemTalentBudgets(scope)) {
+      if (scope === "equipment" && node.reward.type === "effect" && !prepareEquipmentUpgradeEffect(node)) return "InvalidUpgradeEffect";
       const prepared = prepareTalentReward(node, scope);
-      if (!prepared) return EQUIPMENT_ABILITY_TYPES.includes(node.reward.type) ? "InvalidUpgradeAbility" : "InvalidUpgradePrice";
-      if (!equipmentPayment(mode, node, prepared)) {
-        const budget = equipmentTalentBudget(mode, node);
+      if (!prepared) {
+        if (scope === "trait") return "InvalidTraitTalent";
+        return EQUIPMENT_ABILITY_TYPES.includes(node.reward.type) ? "InvalidUpgradeAbility" : "InvalidUpgradePrice";
+      }
+      if (!itemTalentPayment(mode, node, prepared)) {
+        const budget = itemTalentBudget(mode, node);
         if (budget === "quantity") return "InvalidChoiceWeight";
-        if (budget === "points" && prepared.points < 0) return "NegativeEquipmentPoints";
+        if (budget === "points" && node.reward.type === "modifier") return "InvalidTraitModifierPoints";
+        if (budget === "points" && prepared.points < 0 && scope === "equipment") return "NegativeEquipmentPoints";
         return "InvalidUpgradePrice";
       }
-    } else if (scope === "trait") {
-      if (!prepareTalentReward(node, scope)) return "InvalidTraitTalent";
-      if (!equipmentPayment(mode, node, {})) return "InvalidChoiceWeight";
     } else if (hasNegativeTalentCost(node)) return "NegativeCost";
     for (const id of talentPrerequisiteIds(node)) {
       const prerequisite = byId.get(id);
@@ -214,8 +221,8 @@ export function validateTalentDefinition(tiers, nodes, scope = "actor", mode = "
 export function evaluateTalentDraft(tree, enrollment, selectedIds) {
   const { mode, tiers, nodes } = tree;
   const equipment = tree.scope === "equipment";
-  const weighted = equipment || tree.scope === "trait";
-  const mixed = equipment && mode === "mixed";
+  const weighted = usesItemTalentBudgets(tree.scope);
+  const mixed = weighted && mode === "mixed";
   const tierById = new Map(tiers.map(tier => [tier.id, tier]));
   const acquired = new Map((enrollment.acquisitions || []).map(entry => [entry.nodeId, entry]));
   const budgets = Object.fromEntries(talentBudgetModes(mode).map(budget => {
@@ -232,20 +239,20 @@ export function evaluateTalentDraft(tree, enrollment, selectedIds) {
     const tier = tierById.get(node.tierId);
     let prepared;
     try { prepared = prepareTalentReward(node, tree.scope); } catch { prepared = null; }
-    const payment = prepared && !prepared.negativeCost ? (weighted ? equipmentPayment(mode, node, prepared)
+    const payment = prepared && !prepared.negativeCost ? (weighted ? itemTalentPayment(mode, node, prepared)
       : { budget: mode, amount: mode === "quantity" ? 1 : prepared.points }) : null;
     const cost = payment?.amount;
     const budget = payment?.budget;
     if (acquired.has(node.id)) {
       const entry = acquired.get(node.id);
-      const paid = weighted ? equipmentAcquisitionPayment(entry, enrollment, mode) : { budget: mode, amount: talentUnits(mode, entry) };
+      const paid = weighted ? itemTalentAcquisitionPayment(entry, enrollment, mode) : { budget: mode, amount: talentUnits(mode, entry) };
       return { state: "acquired", cost: entry.waived ? 0 : paid.amount, budget: paid.budget, points: entry.waived ? prepared?.points : entry.points,
         level: entry.level, effect: entry.effect, itemPoints: entry.ability ? acquiredAbilityItemPoints(entry) : null };
     }
     const price = { cost, budget, points: prepared?.points, itemPoints: prepared?.itemPoints };
     if (pending.has(node.id)) return { state: "selected", ...price };
     if (prepared?.negativeCost) return { state: "blocked", reason: "NegativeCost", ...price };
-    if (equipment && equipmentTalentBudget(mode, node) === "points" && prepared?.points < 0) return { state: "blocked", reason: "NegativeEquipmentPoints", ...price };
+    if (equipment && itemTalentBudget(mode, node) === "points" && prepared?.points < 0) return { state: "blocked", reason: "NegativeEquipmentPoints", ...price };
     if (!tier) return { state: "blocked", reason: "InvalidCost", ...price };
     const missing = talentPrerequisiteIds(node).filter(id => !acquired.has(id) && !pending.has(id));
     if (missing.length) {

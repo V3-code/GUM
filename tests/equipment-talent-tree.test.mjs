@@ -110,7 +110,7 @@ test("trait trees preview the combined signed cost and install and revoke only t
   globalThis.fromUuid = async uuid => uuid === definition.uuid ? definition : effect;
   t.after(() => { for (const key of ["foundry", "game", "fromUuid"]) delete globalThis[key]; });
 
-  assert.equal(validateTalentDefinition(tiers, traitNodes, "trait", "points"), "InvalidUpgradeMode");
+  assert.equal(validateTalentDefinition(tiers, traitNodes, "trait", "points"), "InvalidTraitModifierPoints");
   assert.equal(validateTalentDefinition(tiers, traitNodes, "trait", "quantity"), null);
   assert.equal(await enrollInTalentTree(library, definition.uuid), undefined);
   assert.equal(await adjustTalentBudget(library, definition.uuid, 4), "LibraryTraitTree");
@@ -143,6 +143,62 @@ test("trait trees preview the combined signed cost and install and revoke only t
   assert.deepEqual(Object.keys(item.system.modifiers), ["original"]);
   assert.deepEqual(Object.keys(item.system.stateEffectGroups), ["trait3"]);
   assert.equal(evaluateTalentDraft(definition.system, talentEnrollments(item)[0], []).available, 3);
+});
+
+test("trait trees charge configured points or choices without using the trait's cost adjustment", async t => {
+  const effect = { type: "effect", name: "Resolve", system: { actions: [{ type: "attribute" }] } };
+  const limitation = { id: "limitation", tierId: "base", sourceUuid: "Item.limitation",
+    reward: { type: "modifier", name: "Limitation", system: { cost: "-25%", points: 2 } } };
+  const free = { id: "free", tierId: "base", sourceUuid: "Item.free",
+    reward: { type: "modifier", name: "Free", system: { cost: "+25%", points: 0 } } };
+  const manual = { id: "manual", tierId: "base", sourceUuid: "Item.manual", effect: { trigger: "manual" },
+    budget: "quantity", choices: 3, points: 4, reward: effect };
+  const traitNodes = [limitation, free, manual];
+  const definition = { ...tree, system: { ...tree.system, scope: "trait", mode: "points", nodes: traitNodes } };
+  const item = equipment("Actor.a.Item.priced-trait");
+  item.type = "advantage";
+  item.system.points = 20;
+  let nextId = 0;
+  globalThis.foundry = { utils: { deepClone: structuredClone, randomID: () => `priced${++nextId}` } };
+  globalThis.game = { user: { isGM: true }, gum: { getEffectActions: system => system.actions } };
+  globalThis.fromUuid = async uuid => uuid === definition.uuid ? definition : effect;
+  t.after(() => { for (const key of ["foundry", "game", "fromUuid"]) delete globalThis[key]; });
+
+  const unpriced = { ...limitation, reward: { ...limitation.reward, system: { cost: "-25%", points: null } } };
+  assert.equal(validateTalentDefinition(tiers, [unpriced], "trait", "points"), "InvalidTraitModifierPoints");
+  assert.equal(validateTalentDefinition(tiers, [unpriced], "trait", "mixed"), null);
+  assert.equal(validateTalentDefinition(tiers, traitNodes, "trait", "points"), null);
+  assert.equal(await enrollInTalentTree(item, definition.uuid), undefined);
+  assert.equal(await adjustTalentBudget(item, definition.uuid, 6), undefined);
+  const enroll = () => talentEnrollments(item)[0];
+  const points = evaluateTalentDraft(definition.system, enroll(), ["limitation", "free", "manual"]);
+  assert.equal(points.drafted, 6);
+  assert.equal(points.pending.get("free").payment.amount, 0);
+  assert.equal(points.pending.get("manual").payment.amount, 4);
+  const draft = evaluateTalentDraft(definition.system, enroll(), ["limitation"]);
+  const preview = traitTalentCostPreview(item.system, draft.pending);
+  assert.deepEqual(preview, { before: 20, after: 15 });
+  assert.equal(await purchaseTalents(item, definition.uuid, ["limitation"], talentPurchaseSignature("points", draft.pending, preview)), undefined);
+  assert.equal(calculateTraitCost(item.system).finalPoints, 15);
+  assert.equal(item.system.modifiers.priced1.points, undefined);
+  assert.equal(enroll().acquisitions[0].payment.amount, 2);
+
+  definition.system.mode = "mixed";
+  limitation.reward.system.points = 9;
+  assert.equal(await adjustTalentBudget(item, definition.uuid, 3, "quantity"), undefined);
+  const mixed = evaluateTalentDraft(definition.system, enroll(), ["manual"]);
+  assert.equal(mixed.budgets.points.spent, 2);
+  assert.equal(mixed.budgets.points.drafted, 0);
+  assert.equal(mixed.budgets.quantity.drafted, 3);
+  const mixedPreview = traitTalentCostPreview(item.system, mixed.pending);
+  assert.deepEqual(mixedPreview, { before: 15, after: 15 });
+  assert.equal(await purchaseTalents(item, definition.uuid, ["manual"], talentPurchaseSignature("mixed", mixed.pending, mixedPreview)), undefined);
+  const prices = evaluateTalentDraft(definition.system, enroll(), []);
+  assert.equal(prices.budgets.points.balance, 4);
+  assert.equal(prices.budgets.quantity.balance, 0);
+  assert.equal(await revokeTalent(item, definition.uuid, "limitation"), undefined);
+  assert.equal(evaluateTalentDraft(definition.system, enroll(), []).budgets.points.balance, 6);
+  assert.equal(calculateTraitCost(item.system).finalPoints, 20);
 });
 
 test("direct effect upgrades use native state groups and damage links, and revocation removes the owned link", async t => {

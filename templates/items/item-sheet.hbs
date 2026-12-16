@@ -1386,7 +1386,7 @@
 
             <div class="modifier-cost-core-grid">
               <div class="skill-dashboard-card skill-dashboard-stat-card modifier-cost-adjustment-card">
-                <label class="skill-dashboard-card-heading"><i class="fas fa-plus-minus" aria-hidden="true"></i><span>Ajuste de Custo</span></label>
+                <label class="skill-dashboard-card-heading"><i class="fas fa-plus-minus" aria-hidden="true"></i><span>{{localize "GUM.Talents.TraitModifierAdjustment"}}</span></label>
                 <div class="skill-dashboard-card-control"><input class="modifier-cost-input" type="text" name="system.cost" value="{{system.cost}}" placeholder="+10%, -20%, +5, x2"/></div>
                 <small class="modifier-cost-hint">Aceita pontos, percentuais e multiplicadores.</small>
               </div>
@@ -1424,6 +1424,16 @@
                 <span class="skill-dashboard-toggle-label">Modificador desabilitado</span>
                 <input type="checkbox" name="system.disabled" {{checked system.disabled}}/>
               </label>
+            </div>
+          </div>
+
+          <div class="skill-dashboard-section">
+            <div class="skill-dashboard-card skill-dashboard-stat-card">
+              <label class="skill-dashboard-card-heading" for="{{item._id}}-modifier-tree-points">
+                <i class="fas fa-sitemap" aria-hidden="true"></i><span>{{localize "GUM.Talents.TraitModifierPoints"}}</span>
+              </label>
+              <div class="skill-dashboard-card-control"><input id="{{item._id}}-modifier-tree-points" type="number" name="system.points" min="0" step="1" value="{{system.points}}"/></div>
+              <small class="modifier-cost-hint">{{localize "GUM.Talents.TraitModifierPointsHint"}}</small>
             </div>
           </div>
 

@@ -2548,6 +2548,16 @@ _onAddAttack(ev) {
                 } 
             } 
         } 
+        if (this.item.type === "modifier") {
+            const input = this.form?.elements?.namedItem("system.points");
+            const raw = input?.value ?? formData["system.points"];
+            const points = raw == null || String(raw).trim() === "" ? null : Number(raw);
+            if (points !== null && (!Number.isSafeInteger(points) || points < 0)) {
+                ui.notifications.warn(game.i18n.localize("GUM.Talents.TraitModifierPointsInvalid"));
+                return;
+            }
+            if (input || Object.hasOwn(formData, "system.points")) formData["system.points"] = points;
+        }
         try {
             const pending = foundry.utils.mergeObject(this.item.toObject(), foundry.utils.expandObject(formData), { inplace: false });
             if (["advantage", "disadvantage", "power"].includes(this.item.type)) calculateItemTraitCost(pending);

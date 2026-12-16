@@ -364,6 +364,13 @@ export class TalentTreeWindow extends Application {
     if (!prepared) return "InvalidTalent";
     const level = talentRewardLevel(prepared.reward);
     const extraTags = prepared.reward.type === "skill" || level == null || level === "" ? [] : [{ label: t("Level"), value: level }];
+    if (this.trait) {
+      const { status } = evaluateTalentDraft(tree.system, record, []);
+      const { cost, budget, state } = status.get(id);
+      if (cost != null) {
+        extraTags.push({ label: t("TreePurchase"), value: this.#upgradePrice(budget, cost, state === "acquired") });
+      }
+    }
     if (prepared.ability) {
       extraTags.push({ label: t("UpgradeActivation"), value: t("UpgradeTrigger.equipped") });
       const { source, cost } = prepared.ability.energy;
@@ -383,7 +390,7 @@ export class TalentTreeWindow extends Application {
       );
     }
     const tags = GumPreviewDialog.buildItemTags(prepared.reward, {
-      characterPointCost: this.equipment ? acquisition?.itemPoints ?? prepared.itemPoints : prepared.points,
+      characterPointCost: this.trait ? null : this.equipment ? acquisition?.itemPoints ?? prepared.itemPoints : prepared.points,
       characterPointLabel: this.equipment ? t("ItemPointValue") : undefined, extraTags
     });
     await GumPreviewDialog.showItem(prepared.reward, { actor: this.itemTree ? this.subject.actor : this.subject, sendToChat: false, tags });

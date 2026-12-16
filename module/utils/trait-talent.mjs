@@ -26,7 +26,8 @@ export function prepareTraitTalent(node, reward) {
     try { parseTraitAdjustment(reward.system.cost); } catch { return null; }
     modifier = buildTraitModifierAttachment(reward, node.sourceUuid);
   }
-  return { reward, modifier, effect };
+  const points = modifier ? reward.system.points ?? null : node.points ?? 1;
+  return { reward, modifier, effect, points };
 }
 
 export function buildTraitTalentEffect(effect, id) {

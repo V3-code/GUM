@@ -1,4 +1,4 @@
-import { equipmentTalentBudget, hasNegativeTalentCost, prepareTalentReward, talentRewardTypes, talentPrerequisiteIds, talentPrerequisiteOptions, validateTalentDefinition } from "../utils/talent-tree.mjs";
+import { itemTalentBudget, hasNegativeTalentCost, prepareTalentReward, talentRewardTypes, talentPrerequisiteIds, talentPrerequisiteOptions, usesItemTalentBudgets, validateTalentDefinition } from "../utils/talent-tree.mjs";
 import { EQUIPMENT_UPGRADE_ATTACK_TYPES, EQUIPMENT_UPGRADE_DAMAGE_TRIGGER, EQUIPMENT_UPGRADE_EFFECT_TRIGGERS } from "../utils/equipment-upgrade-effect.mjs";
 import { isPersistentStateEffectAction, STATE_EFFECT_MODES } from "../utils/state-effect-groups.mjs";
 import { EQUIPMENT_ABILITY_TYPES } from "../services/equipment-ability-service.mjs";
@@ -31,15 +31,17 @@ export class TalentTreeSheet extends ItemSheet {
     const scope = system.scope ?? "actor";
     const equipment = scope === "equipment";
     const trait = scope === "trait";
+    const itemBudgets = usesItemTalentBudgets(scope);
+    const mixed = itemBudgets && system.mode === "mixed";
     const names = new Map(system.nodes.map(node => [node.id, node.reward.name]));
     const tierOptions = Object.fromEntries(system.tiers.map((tier, index) => [tier.id, game.i18n.format("GUM.Talents.Tier", { number: index + 1 })]));
     return {
       ...context, name, system, tierOptions, equipment, trait, scope, canEdit: this.isEditable && game.user.isGM,
-      mixed: equipment && system.mode === "mixed",
-      thresholdLabel: equipment && system.mode === "mixed" ? t("UpgradeCountThreshold") : t("Threshold"),
+      mixed,
+      thresholdLabel: mixed ? t("UpgradeCountThreshold") : t("Threshold"),
       canChangeScope: !system.nodes.length && !this.item.system.nodes?.length,
       scopes: { actor: t("ActorScope"), equipment: t("EquipmentScope"), trait: t("TraitScope") },
-      modes: { ...(!trait ? { points: t("ModePoints") } : {}), quantity: t("ModeQuantity"), ...(equipment ? { mixed: t("ModeMixed") } : {}) },
+      modes: { points: t("ModePoints"), quantity: t("ModeQuantity"), ...(itemBudgets ? { mixed: t("ModeMixed") } : {}) },
       nodeBudgets: { points: t("Points"), quantity: t("Quantity") },
       effectTriggers: Object.fromEntries((trait ? TRAIT_TALENT_EFFECT_MODES : EQUIPMENT_UPGRADE_EFFECT_TRIGGERS)
         .map(trigger => [trigger, t(`UpgradeTrigger.${trigger}`)])),
@@ -50,7 +52,7 @@ export class TalentTreeSheet extends ItemSheet {
         nodes: system.nodes.filter(node => node.tierId === tier.id).map(node => {
           const alternatives = talentPrerequisiteOptions(node, system.tiers, system.nodes);
           const isEffect = node.reward.type === "effect";
-          const budget = equipmentTalentBudget(system.mode, node);
+          const budget = itemTalentBudget(system.mode, node);
           const gearAbility = equipment && EQUIPMENT_ABILITY_TYPES.includes(node.reward.type);
           const relativeLevel = gearAbility && ["spell", "power"].includes(node.reward.type) && !node.reward.system.can_level;
           const energy = { source: "native", cost: 1, ...node.energy };
@@ -58,7 +60,7 @@ export class TalentTreeSheet extends ItemSheet {
             attackType: "all", minInjury: 1, chance: 100, ...node.effect };
           return {
             ...node, cost: this.#cost(node), budget, effectPoints: node.points ?? 1, choiceWeight: node.choices ?? 1,
-            usesChoices: trait || (equipment && budget === "quantity"), usesEffectPoints: equipment && isEffect && budget === "points",
+            usesChoices: itemBudgets && budget === "quantity", usesEffectPoints: itemBudgets && isEffect && budget === "points",
             hasAlternatives: alternatives.length > 0,
             showEffectTrigger: isEffect || Boolean(node.linkedEffect), traitModifier: trait && !isEffect,
             effect, damageTrigger: effect.trigger === EQUIPMENT_UPGRADE_DAMAGE_TRIGGER,
@@ -77,12 +79,16 @@ export class TalentTreeSheet extends ItemSheet {
   #cost(node) {
     try {
       const { scope } = this.draft.system;
-      if (scope === "trait") return node.reward.type === "modifier" ? node.reward.system.cost : "";
       const prepared = prepareTalentReward(node, scope);
       if (prepared?.negativeCost) return t("NegativeCost");
+      if (scope === "trait") {
+        if (itemTalentBudget(this.draft.system.mode, node) !== "points" || node.reward.type === "effect") return "";
+        return Number.isSafeInteger(prepared?.points) && prepared.points >= 0
+          ? game.i18n.format("GUM.Talents.PointBadge", { points: prepared.points }) : t("TraitModifierPointsMissing");
+      }
       if (prepared?.points != null) {
         if (scope === "equipment") {
-          if (equipmentTalentBudget(this.draft.system.mode, node) !== "points" || node.reward.type === "effect") return "";
+          if (itemTalentBudget(this.draft.system.mode, node) !== "points" || node.reward.type === "effect") return "";
           return game.i18n.format("GUM.Talents.ItemValue", { points: prepared.points });
         }
         return game.i18n.format("GUM.Talents.ItemCost", { points: prepared.points });
@@ -97,7 +103,6 @@ export class TalentTreeSheet extends ItemSheet {
     this.draft.name = form.elements.name.value.trim();
     system.mode = form.elements.mode.value;
     if (!form.elements.scope.disabled) system.scope = form.elements.scope.value;
-    if (system.scope === "trait") system.mode = "quantity";
     system.selfEnroll = form.elements.selfEnroll.checked;
     for (const tier of system.tiers) tier.threshold = Number(form.elements[`threshold-${tier.id}`].value);
     for (const node of system.nodes) {

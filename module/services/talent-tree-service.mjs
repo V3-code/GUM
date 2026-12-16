@@ -1,4 +1,4 @@
-import { canRevokeTalent, equipmentAcquisitionPayment, evaluateTalentDraft, hasNegativeTalentCost, prepareTalentReward, TALENT_REWARD_TYPES, talentBudgetModes, talentBudgetSpent, talentPrerequisiteIds, talentRewardLevel } from "../utils/talent-tree.mjs";
+import { canRevokeTalent, itemTalentAcquisitionPayment, evaluateTalentDraft, hasNegativeTalentCost, prepareTalentReward, TALENT_REWARD_TYPES, talentBudgetModes, talentBudgetSpent, talentPrerequisiteIds, talentRewardLevel } from "../utils/talent-tree.mjs";
 import { buildEquipmentModifierAttachment } from "../utils/equipment-modifier-attachment.mjs";
 import { buildEquipmentUpgradeEffectAttachment, EQUIPMENT_UPGRADE_DAMAGE_TRIGGER, findEquipmentUpgradeEffect, prepareEquipmentUpgradeEffect } from "../utils/equipment-upgrade-effect.mjs";
 import { isPersistentStateEffectAction } from "../utils/state-effect-groups.mjs";
@@ -171,7 +171,7 @@ function equivalentEquipmentModifier(modifier, node) {
 
 function saveItemDefinition(record, tree) {
   // Freeze the currency of older purchases before replacing the stored definition.
-  for (const entry of record.acquisitions) entry.payment ??= equipmentAcquisitionPayment(entry, record, tree.system.mode);
+  for (const entry of record.acquisitions) entry.payment ??= itemTalentAcquisitionPayment(entry, record, tree.system.mode);
   const source = tree.toObject?.() ?? tree;
   record.definition = foundry.utils.deepClone({ uuid: tree.uuid, name: source.name, img: source.img, system: source.system });
 }
@@ -222,7 +222,6 @@ export function talentPurchaseSignature(mode, pending, traitCost) {
 
 async function purchaseTraitTalents(item, tree, records, record, pending, nodes, signature) {
   if (!canBuyItemTalents(item)) return "LibraryTraitTree";
-  if (tree.system.mode !== "quantity") return "InvalidUpgradeMode";
   for (const { effect } of pending.values()) {
     if (!effect) continue;
     const source = await fromUuid(effect.effectUuid).catch(() => null);
