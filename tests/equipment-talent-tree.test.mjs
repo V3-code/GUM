@@ -7,6 +7,8 @@ import { equipmentOnDamageEffects } from "../module/utils/equipment-upgrade-effe
 import { setStateEffectGroupActive, syncItemStateEffects } from "../module/services/state-effect-service.js";
 import { activeEquipmentAbility, equipmentAbilityOrigin, spendEquipmentAbilityCharge, syncEquipmentAbilities } from "../module/services/equipment-ability-service.mjs";
 import { normalizeMagicConsumptionGroups } from "../module/utils/magic-consumption.mjs";
+import { traitTalentCostPreview } from "../module/utils/trait-talent.mjs";
+import { calculateTraitCost } from "../module/utils/trait-cost.mjs";
 import {
   adjustTalentBudget, detachLibraryEquipmentTree, enrollInTalentTree, equipmentTalentOwnsEffect, equipmentTalentOwnsModifier, getEnrolledTalentTree, purchaseTalents, revokeTalent,
   talentEnrollments, talentPurchaseSignature
@@ -85,6 +87,62 @@ test("a directory item carries an empty tree to each copy and can detach its own
   assert.equal(await detachLibraryEquipmentTree(library, tree.uuid), undefined);
   assert.equal(talentEnrollments(library).length, 0);
   assert.equal(talentEnrollments(first).length, 1);
+});
+
+test("trait trees preview the combined signed cost and install and revoke only their own attachments", async t => {
+  const effect = { type: "effect", name: "Resolve", system: { actions: [{ type: "attribute" }] } };
+  const traitNodes = [
+    { id: "mitigation", sourceUuid: "Item.mitigation", choices: 2, tierId: "base", level: 1,
+      linkedEffect: { uuid: "Item.resolve", name: effect.name }, effect: { trigger: "manual" },
+      reward: { type: "modifier", name: "Mitigation", system: { cost: "-50%", use_level_from_trait: true } } },
+    { id: "limitation", sourceUuid: "Item.limitation", tierId: "base", requires: ["mitigation"],
+      reward: { type: "modifier", name: "Limitation", system: { cost: "-50%" } } },
+    { id: "passive", sourceUuid: "Item.passive", tierId: "base", reward: effect }
+  ];
+  const definition = { ...tree, system: { ...tree.system, scope: "trait", mode: "quantity", nodes: traitNodes } };
+  const library = equipment("Item.trait-library");
+  library.type = "disadvantage";
+  library.parent = null;
+  Object.assign(library.system, { points: -20, modifiers: { original: { name: "Original", cost: "0%" } } });
+  let nextId = 0;
+  globalThis.foundry = { utils: { deepClone: structuredClone, randomID: () => `trait${++nextId}` } };
+  globalThis.game = { user: { isGM: true }, gum: { getEffectActions: system => system.actions } };
+  globalThis.fromUuid = async uuid => uuid === definition.uuid ? definition : effect;
+  t.after(() => { for (const key of ["foundry", "game", "fromUuid"]) delete globalThis[key]; });
+
+  assert.equal(validateTalentDefinition(tiers, traitNodes, "trait", "points"), "InvalidUpgradeMode");
+  assert.equal(validateTalentDefinition(tiers, traitNodes, "trait", "quantity"), null);
+  assert.equal(await enrollInTalentTree(library, definition.uuid), undefined);
+  assert.equal(await adjustTalentBudget(library, definition.uuid, 4), "LibraryTraitTree");
+  const item = equipment("Actor.a.Item.disadvantage-copy", library.toObject());
+  item.type = "disadvantage";
+  assert.equal(await adjustTalentBudget(item, definition.uuid, 4), undefined);
+  assert.equal(talentEnrollments(library)[0].grants.quantity, 0);
+
+  const ids = ["mitigation", "limitation", "passive"];
+  const plan = evaluateTalentDraft(definition.system, talentEnrollments(item)[0], ids);
+  assert.equal(plan.drafted, 4);
+  assert.deepEqual(traitTalentCostPreview({ ...item.system, points: 20 }, plan.pending), { before: 20, after: 4 });
+  const preview = traitTalentCostPreview(item.system, plan.pending);
+  assert.deepEqual(preview, { before: -20, after: -4 });
+  const signature = talentPurchaseSignature("quantity", plan.pending, preview);
+  item.system.points = -30;
+  assert.equal(await purchaseTalents(item, definition.uuid, ids, signature), "DraftChanged");
+  assert.equal(Object.keys(item.system.modifiers).length, 1);
+  item.system.points = -20;
+  assert.equal(await purchaseTalents(item, definition.uuid, ids, signature), undefined);
+  assert.equal(calculateTraitCost(item.system).finalPoints, -4);
+  assert.equal(item.system.modifiers.trait1.use_level_from_trait, false);
+  assert.equal(item.system.stateEffectGroups.trait1.mode, "manual");
+  assert.equal(item.system.stateEffectGroups.trait3.mode, "present");
+  assert.equal(await revokeTalent(item, definition.uuid, "mitigation"), "DependentTalent");
+  assert.equal(await revokeTalent(item, definition.uuid, "limitation"), undefined);
+  assert.equal(calculateTraitCost(item.system).finalPoints, -10);
+  assert.equal(await revokeTalent(item, definition.uuid, "mitigation"), undefined);
+  assert.equal(calculateTraitCost(item.system).finalPoints, -20);
+  assert.deepEqual(Object.keys(item.system.modifiers), ["original"]);
+  assert.deepEqual(Object.keys(item.system.stateEffectGroups), ["trait3"]);
+  assert.equal(evaluateTalentDraft(definition.system, talentEnrollments(item)[0], []).available, 3);
 });
 
 test("direct effect upgrades use native state groups and damage links, and revocation removes the owned link", async t => {

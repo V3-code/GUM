@@ -34,7 +34,17 @@
             {{#if fixedEnergy}}<label>{{localize "GUM.Talents.AbilityEnergyCost"}} <input name="energy-cost-{{id}}" type="number" min="1" step="1" value="{{energy.cost}}" {{#unless @root.canEdit}}disabled{{/unless}}></label>{{/if}}
           </div>
         {{/if}}
-        {{#if isEffect}}
+        {{#if traitModifier}}
+          <div class="talent-editor-effect-fields">
+            <div class="talent-drop-hint" data-trait-effect-drop="{{id}}">
+              {{#if linkedEffect}}{{linkedEffect.name}}{{else}}{{localize "GUM.Talents.TraitLinkedEffectDrop"}}{{/if}}
+            </div>
+            {{#if linkedEffect}}{{#if @root.canEdit}}
+            <button class="talent-icon-button" type="button" data-edit-talent="remove-linked-effect" data-id="{{id}}" title="{{localize 'GUM.Talents.RemoveLinkedEffect'}}" aria-label="{{localize 'GUM.Talents.RemoveLinkedEffect'}}"><i class="fas fa-times"></i></button>
+            {{/if}}{{/if}}
+          </div>
+        {{/if}}
+        {{#if showEffectTrigger}}
           <div class="talent-editor-effect-fields">
             <label>{{localize "GUM.Talents.UpgradeActivation"}}
               <select name="effect-trigger-{{id}}" data-upgrade-effect-trigger {{#unless @root.canEdit}}disabled{{/unless}}>{{selectOptions @root.effectTriggers selected=effect.trigger}}</select>
@@ -59,7 +69,7 @@
         </div>
       </div>
       {{/each}}
-      {{#if @root.canEdit}}<div class="talent-drop-hint"><i class="fas fa-plus"></i> {{#if @root.equipment}}{{localize "GUM.Talents.EquipmentDropHint"}}{{else}}{{localize "GUM.Talents.DropHint"}}{{/if}}</div>{{/if}}
+      {{#if @root.canEdit}}<div class="talent-drop-hint"><i class="fas fa-plus"></i> {{#if @root.trait}}{{localize "GUM.Talents.TraitDropHint"}}{{else if @root.equipment}}{{localize "GUM.Talents.EquipmentDropHint"}}{{else}}{{localize "GUM.Talents.DropHint"}}{{/if}}</div>{{/if}}
     </section>
     {{/each}}
   </div>

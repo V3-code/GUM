@@ -75,7 +75,7 @@ async function applyLinkActions(item, group, activationId, link, options = {}) {
     stateEffectGroupId: group.id,
     stateEffectLinkId: link.linkId,
     stateEffectActivationId: activationId,
-    ...(group.equipmentUpgrade ? { durationOverride: { isPermanent: true }, skipInstantEffects: true } : {}),
+    ...(group.equipmentUpgrade || group.traitTalent ? { durationOverride: { isPermanent: true }, skipInstantEffects: true } : {}),
     ...options
   });
 }

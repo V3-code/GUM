@@ -1,15 +1,23 @@
-import { canRevokeTalent, equipmentAcquisitionPayment, evaluateTalentDraft, hasNegativeTalentCost, TALENT_REWARD_TYPES, talentBudgetModes, talentBudgetSpent, talentPrerequisiteIds, talentRewardLevel } from "../utils/talent-tree.mjs";
+import { canRevokeTalent, equipmentAcquisitionPayment, evaluateTalentDraft, hasNegativeTalentCost, prepareTalentReward, TALENT_REWARD_TYPES, talentBudgetModes, talentBudgetSpent, talentPrerequisiteIds, talentRewardLevel } from "../utils/talent-tree.mjs";
 import { buildEquipmentModifierAttachment } from "../utils/equipment-modifier-attachment.mjs";
 import { buildEquipmentUpgradeEffectAttachment, EQUIPMENT_UPGRADE_DAMAGE_TRIGGER, findEquipmentUpgradeEffect, prepareEquipmentUpgradeEffect } from "../utils/equipment-upgrade-effect.mjs";
 import { isPersistentStateEffectAction } from "../utils/state-effect-groups.mjs";
 import { EQUIPMENT_ABILITY_TYPES, equipmentAbilityOrigin } from "./equipment-ability-service.mjs";
+import { buildTraitTalentEffect, equivalentTraitTalent, TRAIT_TALENT_TYPES, traitTalentCostPreview } from "../utils/trait-talent.mjs";
 
 const mutations = new Map();
 const treeType = "talent_tree";
 const treeScope = tree => tree.system?.scope ?? "actor";
 
 export function talentScope(document) {
+  if (TRAIT_TALENT_TYPES.includes(document.type)) return "trait";
   return document.type === "equipment" ? "equipment" : "actor";
+}
+
+export function canBuyItemTalents(item) {
+  const scope = talentScope(item);
+  if (scope === "equipment") return isSingleTalentEquipment(item);
+  return scope === "trait" && item.parent?.documentName === "Actor" && !equipmentAbilityOrigin(item);
 }
 
 export function talentEnrollments(document) {
@@ -47,7 +55,7 @@ export async function getTalentTree(uuid) {
 export async function getEnrolledTalentTree(document, record) {
   const tree = await getTalentTree(record.uuid);
   if (tree && treeScope(tree) === talentScope(document)) return tree;
-  return talentScope(document) === "equipment" ? record.definition ?? null : null;
+  return talentScope(document) !== "actor" ? record.definition ?? null : null;
 }
 
 export async function listTalentTrees(scope = "actor") {
@@ -79,11 +87,13 @@ function mutate(actor, operation) {
 export function enrollInTalentTree(actor, uuid) {
   return mutate(actor, async records => {
     const tree = await getTalentTree(uuid);
-    const equipment = talentScope(actor) === "equipment";
-    if (!tree || treeScope(tree) !== talentScope(actor) || (!game.user.isGM && !tree.system.selfEnroll)) return "TreeUnavailable";
-    if (equipment && !isSingleTalentEquipment(actor) && !canConfigureTalentEquipment(actor)) return "SingleEquipment";
+    const scope = talentScope(actor);
+    if (!tree || treeScope(tree) !== scope || (!game.user.isGM && !tree.system.selfEnroll)) return "TreeUnavailable";
+    if (scope !== "actor" && !canBuyItemTalents(actor) && !canConfigureTalentEquipment(actor)) {
+      return scope === "equipment" ? "SingleEquipment" : "LibraryTraitTree";
+    }
     if (records.some(entry => entry.uuid === uuid)) return;
-    if (game.user.isGM && !equipment) {
+    if (game.user.isGM && scope === "actor") {
       const observer = CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER;
       const ownership = {};
       const subject = tree.pack ? game.packs.get(tree.pack) : tree;
@@ -95,15 +105,15 @@ export function enrollInTalentTree(actor, uuid) {
       if (Object.keys(ownership).length) await tree.update(ownership);
     }
     const record = { uuid, name: tree.name, grants: { points: 0, quantity: 0 }, acquisitions: [] };
-    if (equipment) saveEquipmentDefinition(record, tree);
+    if (scope !== "actor") saveItemDefinition(record, tree);
     records.push(record);
     await actor.setFlag("gum", "talentTrees", records);
   });
 }
 
-export function detachLibraryEquipmentTree(item, uuid) {
+export function detachLibraryItemTree(item, uuid) {
   return mutate(item, async records => {
-    if (talentScope(item) !== "equipment" || !canConfigureTalentEquipment(item)) return "NoPermission";
+    if (talentScope(item) === "actor" || !canConfigureTalentEquipment(item)) return "NoPermission";
     const record = records.find(entry => entry.uuid === uuid);
     if (!record) return "TreeUnavailable";
     if (record.acquisitions.length || Object.values(record.grants).some(Boolean)) return "UpgradeTreeHasProgress";
@@ -111,9 +121,12 @@ export function detachLibraryEquipmentTree(item, uuid) {
   });
 }
 
+export const detachLibraryEquipmentTree = detachLibraryItemTree;
+
 export function adjustTalentBudget(actor, uuid, amount, budget) {
   return mutate(actor, async records => {
     if (!game.user.isGM) return "NoPermission";
+    if (talentScope(actor) === "trait" && !canBuyItemTalents(actor)) return "LibraryTraitTree";
     if (talentScope(actor) === "equipment" && actor.parent?.documentName !== "Actor") return "LibraryUpgradeTree";
     if (!Number.isSafeInteger(amount) || amount === 0) return "InvalidGrant";
     const record = records.find(entry => entry.uuid === uuid);
@@ -125,12 +138,16 @@ export function adjustTalentBudget(actor, uuid, amount, budget) {
     if (!Number.isSafeInteger(total)) return "InvalidGrant";
     if (amount < 0 && total < talentBudgetSpent(mode, record, tree.system)) return "InsufficientBudgetToRemove";
     record.grants[mode] = total;
-    if (talentScope(actor) === "equipment") saveEquipmentDefinition(record, tree);
+    if (talentScope(actor) !== "actor") saveItemDefinition(record, tree);
     await actor.setFlag("gum", "talentTrees", records);
   });
 }
 
 export function findEquivalentTalentItem(actor, node) {
+  if (talentScope(actor) === "trait") {
+    const prepared = prepareTalentReward(node, "trait");
+    return prepared && equivalentTraitTalent(actor.system, prepared);
+  }
   if (talentScope(actor) === "equipment") {
     if (node.reward.type === "effect") return findEquipmentUpgradeEffect(actor, prepareEquipmentUpgradeEffect(node));
     if (EQUIPMENT_ABILITY_TYPES.includes(node.reward.type)) return installedEquipmentAbility(talentEnrollments(actor), node);
@@ -152,7 +169,7 @@ function equivalentEquipmentModifier(modifier, node) {
   return modifier.name?.trim().toLocaleLowerCase() === node.reward.name.trim().toLocaleLowerCase();
 }
 
-function saveEquipmentDefinition(record, tree) {
+function saveItemDefinition(record, tree) {
   // Freeze the currency of older purchases before replacing the stored definition.
   for (const entry of record.acquisitions) entry.payment ??= equipmentAcquisitionPayment(entry, record, tree.system.mode);
   const source = tree.toObject?.() ?? tree;
@@ -193,12 +210,50 @@ async function purchaseEquipmentUpgrades(item, tree, records, record, pending, n
     }
     record.acquisitions.push(acquisition);
   }
-  saveEquipmentDefinition(record, tree);
+  saveItemDefinition(record, tree);
   await item.update({ ...changes, "flags.gum.talentTrees": records });
 }
 
-export function talentPurchaseSignature(mode, pending) {
-  return JSON.stringify([mode, Array.from(pending)]);
+export function talentPurchaseSignature(mode, pending, traitCost) {
+  const signature = [mode, Array.from(pending)];
+  if (traitCost) signature.push(traitCost);
+  return JSON.stringify(signature);
+}
+
+async function purchaseTraitTalents(item, tree, records, record, pending, nodes, signature) {
+  if (!canBuyItemTalents(item)) return "LibraryTraitTree";
+  if (tree.system.mode !== "quantity") return "InvalidUpgradeMode";
+  for (const { effect } of pending.values()) {
+    if (!effect) continue;
+    const source = await fromUuid(effect.effectUuid).catch(() => null);
+    if (source?.type !== "effect") return "MissingUpgradeEffect";
+    if (!game.gum.getEffectActions(source.system).some(isPersistentStateEffectAction)) return "UpgradeEffectNeedsPersistentAction";
+  }
+  let cost;
+  try { cost = traitTalentCostPreview(item.system, pending); } catch { return "InvalidTraitTalent"; }
+  if (talentPurchaseSignature(tree.system.mode, pending, cost) !== signature) return "DraftChanged";
+  const modifiers = { ...item.system.modifiers };
+  const stateEffectGroups = { ...item.system.stateEffectGroups };
+  const changes = {};
+  for (const [nodeId, prepared] of pending) {
+    if (equivalentTraitTalent({ modifiers, stateEffectGroups, passiveEffects: item.system.passiveEffects }, prepared)) return "EquivalentTraitTalent";
+    const { reward, modifier, effect, payment } = prepared;
+    const acquisition = { nodeId, name: reward.name, payment, requires: talentPrerequisiteIds(nodes.get(nodeId)) };
+    const id = foundry.utils.randomID();
+    if (modifier) {
+      modifiers[id] = modifier;
+      changes[`system.modifiers.${id}`] = modifier;
+      Object.assign(acquisition, { modifierId: id, level: talentRewardLevel(reward) });
+    }
+    if (effect) {
+      stateEffectGroups[id] = buildTraitTalentEffect(effect, id);
+      changes[`system.stateEffectGroups.${id}`] = stateEffectGroups[id];
+      Object.assign(acquisition, { effect, effectLink: { collection: "stateEffectGroups", id } });
+    }
+    record.acquisitions.push(acquisition);
+  }
+  saveItemDefinition(record, tree);
+  await item.update({ ...changes, "flags.gum.talentTrees": records });
 }
 
 export function purchaseTalents(actor, uuid, ids, signature) {
@@ -207,8 +262,10 @@ export function purchaseTalents(actor, uuid, ids, signature) {
     const tree = record && await getEnrolledTalentTree(actor, record);
     if (!tree) return "TreeUnavailable";
     const { valid, pending } = evaluateTalentDraft(tree.system, record, ids);
-    if (!valid || !pending.size || talentPurchaseSignature(tree.system.mode, pending) !== signature) return "DraftChanged";
+    if (!valid || !pending.size) return "DraftChanged";
     const nodes = new Map(tree.system.nodes.map(node => [node.id, node]));
+    if (talentScope(actor) === "trait") return purchaseTraitTalents(actor, tree, records, record, pending, nodes, signature);
+    if (talentPurchaseSignature(tree.system.mode, pending) !== signature) return "DraftChanged";
     if (talentScope(actor) === "equipment") return purchaseEquipmentUpgrades(actor, tree, records, record, pending, nodes);
     const names = new Set();
     const documents = [];
@@ -264,16 +321,19 @@ export function revokeTalent(actor, uuid, nodeId) {
     const acquisition = record?.acquisitions.find(entry => entry.nodeId === nodeId);
     if (!tree || !acquisition) return "TreeUnavailable";
     if (!canRevokeTalent(tree.system, record, nodeId)) return "DependentTalent";
-    if (talentScope(actor) === "equipment") {
+    const scope = talentScope(actor);
+    if (scope !== "actor") {
       if (actor.parent?.documentName !== "Actor") return "LibraryUpgradeTree";
+      if (scope === "trait" && !canBuyItemTalents(actor)) return "LibraryTraitTree";
       const changes = {};
-      if (actor.system.eqp_modifiers?.[acquisition.modifierId]) changes[`system.eqp_modifiers.-=${acquisition.modifierId}`] = null;
+      const modifiers = scope === "trait" ? "modifiers" : "eqp_modifiers";
+      if (actor.system[modifiers]?.[acquisition.modifierId]) changes[`system.${modifiers}.-=${acquisition.modifierId}`] = null;
       const effect = acquisition.effectLink;
       if (effect && ["stateEffectGroups", "onDamageEffects"].includes(effect.collection) && actor.system[effect.collection]?.[effect.id]) {
         changes[`system.${effect.collection}.-=${effect.id}`] = null;
       }
       record.acquisitions = record.acquisitions.filter(entry => entry.nodeId !== nodeId);
-      saveEquipmentDefinition(record, tree);
+      saveItemDefinition(record, tree);
       await actor.update({ ...changes, "flags.gum.talentTrees": records });
       return;
     }

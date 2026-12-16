@@ -9,7 +9,7 @@
   </header>
 
   {{#if library}}
-    <p class="talent-empty">{{localize "GUM.Talents.LibraryUpgradeTree"}}</p>
+    <p class="talent-empty">{{#if trait}}{{localize "GUM.Talents.LibraryTraitTree"}}{{else}}{{localize "GUM.Talents.LibraryUpgradeTree"}}{{/if}}</p>
   {{else if equipment}}{{#unless canBuy}}<p class="talent-empty">{{localize "GUM.Talents.SingleEquipment"}}</p>{{/unless}}{{/if}}
 
   {{#if picking}}
@@ -21,7 +21,9 @@
       </button>
       {{else}}<p>{{localize "GUM.Talents.EmptyCatalog"}}</p>{{/each}}
       {{#if gm}}
-        {{#if equipment}}
+        {{#if trait}}
+          <button type="button" data-talent-action="create-upgrades"><i class="fas fa-plus" aria-hidden="true"></i> {{localize "GUM.Talents.CreateTraitTree"}}</button>
+        {{else if equipment}}
           <button type="button" data-talent-action="create-upgrades"><i class="fas fa-plus" aria-hidden="true"></i> {{localize "GUM.Talents.CreateUpgradeTree"}}</button>
           <button type="button" data-talent-action="sample" {{#unless canEnroll}}disabled{{/unless}}><i class="fas fa-flag" aria-hidden="true"></i> {{localize "GUM.Talents.AddUpgradeExample"}}</button>
         {{else}}
@@ -125,7 +127,7 @@
     </div>
     {{/if}}
     {{#unless library}}<footer class="talent-footer">
-      <div role="status">{{feedback}}{{#if hasDraft}}{{#unless valid}}{{#unless feedback}}{{localize "GUM.Talents.DraftDependency"}}{{/unless}}{{/unless}}{{/if}}</div>
+      <div role="status">{{#if traitCostPreview}}<p>{{traitCostPreview}}</p>{{/if}}{{feedback}}{{#if hasDraft}}{{#unless valid}}{{#unless feedback}}{{localize "GUM.Talents.DraftDependency"}}{{/unless}}{{/unless}}{{/if}}</div>
       <button type="button" data-talent-action="cancel" {{#unless hasDraft}}disabled{{/unless}}>{{localize "GUM.Talents.Discard"}}</button>
       <button class="talent-primary" type="button" data-talent-action="buy" {{#unless valid}}disabled{{/unless}}>{{localize "GUM.Talents.Confirm"}}</button>
     </footer>{{/unless}}

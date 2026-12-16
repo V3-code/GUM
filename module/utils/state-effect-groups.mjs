@@ -19,6 +19,7 @@ export function normalizeStateEffectGroup(id, group = {}) {
     name: String(group.name || "Grupo de efeitos").trim() || "Grupo de efeitos",
     mode: normalizeStateEffectMode(group.mode),
     ...(group.equipmentUpgrade === true ? { equipmentUpgrade: true } : {}),
+    ...(group.traitTalent === true ? { traitTalent: true } : {}),
     active: group.active === true,
     exclusiveSet: String(group.exclusiveSet || "").trim(),
     effects: group.effects && typeof group.effects === "object" ? group.effects : {}
