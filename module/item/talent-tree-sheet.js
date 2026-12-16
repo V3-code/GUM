@@ -32,6 +32,7 @@ export class TalentTreeSheet extends ItemSheet {
     const tierOptions = Object.fromEntries(system.tiers.map((tier, index) => [tier.id, game.i18n.format("GUM.Talents.Tier", { number: index + 1 })]));
     return {
       ...context, name, system, tierOptions, equipment, scope, canEdit: this.isEditable && game.user.isGM,
+      showUpgradePoints: equipment && system.mode !== "quantity",
       canChangeScope: !system.nodes.length && !this.item.system.nodes?.length,
       scopes: { actor: t("ActorScope"), equipment: t("EquipmentScope") },
       modes: { points: t("Points"), quantity: t("Quantity") },
@@ -64,13 +65,14 @@ export class TalentTreeSheet extends ItemSheet {
 
   #cost(node) {
     try {
-      const scope = this.draft.system.scope;
+      const { scope, mode } = this.draft.system;
       const prepared = prepareTalentReward(node, scope);
       if (prepared?.negativeCost) return t("NegativeCost");
       if (prepared?.points != null) {
+        const itemValue = prepared.itemPoints == null ? null : game.i18n.format("GUM.Talents.ItemValue", { points: prepared.itemPoints });
+        if (scope === "equipment" && mode === "quantity") return itemValue ?? "";
         const cost = game.i18n.format(`GUM.Talents.${scope === "equipment" ? "UpgradeCost" : "ItemCost"}`, { points: prepared.points });
-        if (prepared.itemPoints == null) return cost;
-        return `${game.i18n.format("GUM.Talents.ItemValue", { points: prepared.itemPoints })} / ${cost}`;
+        return itemValue ? `${itemValue} / ${cost}` : cost;
       }
     } catch { /* Invalid item cost is marked by its placeholder. */ }
     return "—";
@@ -116,7 +118,7 @@ export class TalentTreeSheet extends ItemSheet {
       const node = this.draft.system.nodes.find(entry => entry.id === event.currentTarget.dataset.talentPriceField);
       if (node) html.find(`[data-cost="${node.id}"]`).text(this.#cost(node));
     });
-    html.on("change", ".talent-tier-select, [name=scope], [data-upgrade-effect-trigger], [data-upgrade-energy-source]", () => {
+    html.on("change", ".talent-tier-select, [name=scope], [name=mode], [data-upgrade-effect-trigger], [data-upgrade-energy-source]", () => {
       this.#readForm();
       this.render();
     });

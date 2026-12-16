@@ -77,8 +77,8 @@ export class TalentTreeWindow extends Application {
           const requested = ids.includes(node.id);
           const points = quantity ? status.points : status.cost;
           const itemPrice = status.itemPoints == null ? null : t("ItemValue", { points: status.itemPoints });
-          const price = itemPrice ? quantity ? t("OneChoice") : t("UpgradeCost", { points })
-            : points == null ? null : t("PointBadge", { points });
+          const price = this.equipment && status.cost != null ? this.#upgradePrice(tree.system.mode, status.cost)
+            : !this.equipment && points != null ? t("PointBadge", { points }) : null;
           const requirements = talentPrerequisiteIds(node);
           const stateLabel = t(`State.${status.state}`);
           const levelLabel = level != null && level !== "" ? `${t("Level")} ${level}` : null;
@@ -90,8 +90,8 @@ export class TalentTreeWindow extends Application {
             price, itemPrice, connections: JSON.stringify(connections.get(node.id)),
             acquired: status.state === "acquired", stateIcon: stateIcons[status.state],
             tooltip: [node.reward.name, levelLabel, activationLabel, itemPrice,
-              itemPrice ? price : status.cost == null ? null : `${status.cost} ${units}`, reason || stateLabel,
-              !itemPrice && quantity && points != null ? t(this.equipment ? "UpgradeCost" : "ItemCost", { points }) : null,
+              this.equipment ? price : status.cost == null ? null : `${status.cost} ${units}`, reason || stateLabel,
+              !this.equipment && quantity && points != null ? t("ItemCost", { points }) : null,
               requirements.length && !status.missing ? this.#requires(requirements, names) : null].filter(Boolean).join("\n") };
         })
       };
@@ -137,6 +137,10 @@ export class TalentTreeWindow extends Application {
 
   #units(mode) {
     return t(mode === "quantity" ? "Quantity" : this.equipment ? "UpgradeUnits" : "Points");
+  }
+
+  #upgradePrice(mode, points) {
+    return mode === "quantity" ? t("OneChoice") : t("UpgradeCost", { points });
   }
 
   activateListeners(html) {
@@ -307,8 +311,7 @@ export class TalentTreeWindow extends Application {
         if (effect) details.push(t(`UpgradeTrigger.${effect.trigger}`));
         if (ability) details.push(t("UpgradeTrigger.equipped"));
         if (itemPoints != null) details.push(t("ItemValue", { points: itemPoints }));
-        if (points != null) details.push(this.equipment && tree.system.mode === "quantity" ? t("OneChoice")
-          : t(this.equipment ? "UpgradeCost" : "PointBadge", { points }));
+        if (points != null) details.push(this.equipment ? this.#upgradePrice(tree.system.mode, points) : t("PointBadge", { points }));
         return `<li>${escape(details.join(" · "))}</li>`;
       }).join("");
       const units = this.#units(tree.system.mode);
@@ -333,7 +336,10 @@ export class TalentTreeWindow extends Application {
     if (!prepared) return "InvalidTalent";
     const level = talentRewardLevel(prepared.reward);
     const extraTags = prepared.reward.type === "skill" || level == null || level === "" ? [] : [{ label: t("Level"), value: level }];
-    if (this.equipment) extraTags.push({ label: t("UpgradePoints"), value: prepared.points });
+    if (this.equipment) {
+      extraTags.push(tree.system.mode === "quantity" ? { label: t("PurchaseCost"), value: t("OneChoice") }
+        : { label: t("UpgradePoints"), value: prepared.points });
+    }
     if (prepared.ability) {
       extraTags.push({ label: t("UpgradeActivation"), value: t("UpgradeTrigger.equipped") });
       const { source, cost } = prepared.ability.energy;
