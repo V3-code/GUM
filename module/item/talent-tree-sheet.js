@@ -65,14 +65,12 @@ export class TalentTreeSheet extends ItemSheet {
 
   #cost(node) {
     try {
-      const { scope, mode } = this.draft.system;
+      const { scope } = this.draft.system;
       const prepared = prepareTalentReward(node, scope);
       if (prepared?.negativeCost) return t("NegativeCost");
       if (prepared?.points != null) {
-        const itemValue = prepared.itemPoints == null ? null : game.i18n.format("GUM.Talents.ItemValue", { points: prepared.itemPoints });
-        if (scope === "equipment" && mode === "quantity") return itemValue ?? "";
-        const cost = game.i18n.format(`GUM.Talents.${scope === "equipment" ? "UpgradeCost" : "ItemCost"}`, { points: prepared.points });
-        return itemValue ? `${itemValue} / ${cost}` : cost;
+        if (scope === "equipment") return prepared.itemPoints == null ? "" : game.i18n.format("GUM.Talents.ItemValue", { points: prepared.itemPoints });
+        return game.i18n.format("GUM.Talents.ItemCost", { points: prepared.points });
       }
     } catch { /* Invalid item cost is marked by its placeholder. */ }
     return "—";

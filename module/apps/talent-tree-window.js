@@ -76,7 +76,6 @@ export class TalentTreeWindow extends Application {
             && this.subject.items.some(item => item.type === node.reward.type && !equipmentAbilityOrigin(item));
           const requested = ids.includes(node.id);
           const points = quantity ? status.points : status.cost;
-          const itemPrice = status.itemPoints == null ? null : t("ItemValue", { points: status.itemPoints });
           const price = this.equipment && status.cost != null ? this.#upgradePrice(tree.system.mode, status.cost)
             : !this.equipment && points != null ? t("PointBadge", { points }) : null;
           const requirements = talentPrerequisiteIds(node);
@@ -87,9 +86,9 @@ export class TalentTreeWindow extends Application {
             : this.equipment && EQUIPMENT_ABILITY_TYPES.includes(node.reward.type) ? t("UpgradeTrigger.equipped") : null;
           return { id: node.id, name: node.reward.name, img: node.reward.img, tierId: tier.id,
             state: status.state, requested, canLink, requirements, reason, levelLabel, stateLabel, activationLabel,
-            price, itemPrice, connections: JSON.stringify(connections.get(node.id)),
+            price, connections: JSON.stringify(connections.get(node.id)),
             acquired: status.state === "acquired", stateIcon: stateIcons[status.state],
-            tooltip: [node.reward.name, levelLabel, activationLabel, itemPrice,
+            tooltip: [node.reward.name, levelLabel, activationLabel,
               this.equipment ? price : status.cost == null ? null : `${status.cost} ${units}`, reason || stateLabel,
               !this.equipment && quantity && points != null ? t("ItemCost", { points }) : null,
               requirements.length && !status.missing ? this.#requires(requirements, names) : null].filter(Boolean).join("\n") };
@@ -304,13 +303,12 @@ export class TalentTreeWindow extends Application {
       return;
     }
     if (action === "buy" && plan.valid && plan.pending.size) {
-      const items = [...plan.pending.values()].map(({ reward, points, itemPoints, effect, ability }) => {
+      const items = [...plan.pending.values()].map(({ reward, points, effect, ability }) => {
         const level = talentRewardLevel(reward);
         const details = [reward.name];
         if (level != null && level !== "") details.push(`${t("Level")} ${level}`);
         if (effect) details.push(t(`UpgradeTrigger.${effect.trigger}`));
         if (ability) details.push(t("UpgradeTrigger.equipped"));
-        if (itemPoints != null) details.push(t("ItemValue", { points: itemPoints }));
         if (points != null) details.push(this.equipment ? this.#upgradePrice(tree.system.mode, points) : t("PointBadge", { points }));
         return `<li>${escape(details.join(" · "))}</li>`;
       }).join("");
@@ -336,10 +334,6 @@ export class TalentTreeWindow extends Application {
     if (!prepared) return "InvalidTalent";
     const level = talentRewardLevel(prepared.reward);
     const extraTags = prepared.reward.type === "skill" || level == null || level === "" ? [] : [{ label: t("Level"), value: level }];
-    if (this.equipment) {
-      extraTags.push(tree.system.mode === "quantity" ? { label: t("PurchaseCost"), value: t("OneChoice") }
-        : { label: t("UpgradePoints"), value: prepared.points });
-    }
     if (prepared.ability) {
       extraTags.push({ label: t("UpgradeActivation"), value: t("UpgradeTrigger.equipped") });
       const { source, cost } = prepared.ability.energy;
