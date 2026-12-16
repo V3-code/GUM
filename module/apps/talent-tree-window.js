@@ -7,6 +7,7 @@ import {
 import { createArmorUpgradeTree, createLeadershipTree } from "../services/talent-tree-example.mjs";
 import { drawTalentConnections, layoutTalentTier } from "./talent-tree-graph.mjs";
 import { EQUIPMENT_UPGRADE_DAMAGE_TRIGGER, prepareEquipmentUpgradeEffect } from "../utils/equipment-upgrade-effect.mjs";
+import { EQUIPMENT_ABILITY_TYPES, equipmentAbilityOrigin } from "../services/equipment-ability-service.mjs";
 
 const t = (key, data) => data ? game.i18n.format(`GUM.Talents.${key}`, data) : game.i18n.localize(`GUM.Talents.${key}`);
 const escape = value => foundry.utils.escapeHTML(String(value ?? ""));
@@ -71,14 +72,16 @@ export class TalentTreeWindow extends Application {
           const status = plan.status.get(node.id);
           const reason = this.#reason(status, units, names);
           const level = status.state === "acquired" ? status.level : node.level ?? talentRewardLevel(node.reward);
-          const canLink = !this.equipment && game.user.isGM && status.state !== "acquired" && this.subject.items.some(item => item.type === node.reward.type);
+          const canLink = !this.equipment && game.user.isGM && status.state !== "acquired"
+            && this.subject.items.some(item => item.type === node.reward.type && !equipmentAbilityOrigin(item));
           const requested = ids.includes(node.id);
           const points = quantity ? status.points : status.cost;
           const requirements = talentPrerequisiteIds(node);
           const stateLabel = t(`State.${status.state}`);
           const levelLabel = level != null && level !== "" ? `${t("Level")} ${level}` : null;
           const effect = node.reward.type === "effect" && (status.state === "acquired" ? status.effect : prepareEquipmentUpgradeEffect(node));
-          const activationLabel = effect ? t(`UpgradeTrigger.${effect.trigger}`) : null;
+          const activationLabel = effect ? t(`UpgradeTrigger.${effect.trigger}`)
+            : this.equipment && EQUIPMENT_ABILITY_TYPES.includes(node.reward.type) ? t("UpgradeTrigger.equipped") : null;
           return { id: node.id, name: node.reward.name, img: node.reward.img, tierId: tier.id,
             state: status.state, requested, canLink, requirements, reason, levelLabel, stateLabel, activationLabel,
             price: points == null ? null : t("PointBadge", { points }), connections: JSON.stringify(connections.get(node.id)),
@@ -255,7 +258,7 @@ export class TalentTreeWindow extends Application {
     if (action === "link" && !this.equipment && game.user.isGM) {
       const node = tree.system.nodes.find(entry => entry.id === id);
       const itemIds = new Set(talentEnrollments(this.subject).flatMap(entry => entry.acquisitions.map(acquisition => acquisition.itemId)));
-      const items = this.subject.items.filter(item => item.type === node?.reward.type && !itemIds.has(item.id));
+      const items = this.subject.items.filter(item => item.type === node?.reward.type && !equipmentAbilityOrigin(item) && !itemIds.has(item.id));
       if (!items.length) return "NoLinkableItems";
       const proposed = findEquivalentTalentItem(this.subject, node)?.id;
       const options = items.map(item => `<option value="${escape(item.id)}" ${item.id === proposed ? "selected" : ""}>${escape(item.name)}</option>`).join("");
@@ -285,18 +288,20 @@ export class TalentTreeWindow extends Application {
         const node = tree.system.nodes.find(entry => entry.id === id);
         const status = plan.status.get(id);
         if (status?.state === "available" && !findEquivalentTalentItem(this.subject, node)) this.drafts.set(uuid, [...drafts, id]);
-        else if (status) this.feedback = status.state === "available" ? t(!this.equipment ? "EquivalentItem" : node.reward.type === "effect" ? "EquivalentEquipmentEffect" : "EquivalentEquipmentModifier")
+        else if (status) this.feedback = status.state === "available" ? t(!this.equipment ? "EquivalentItem" : node.reward.type === "effect" ? "EquivalentEquipmentEffect"
+          : EQUIPMENT_ABILITY_TYPES.includes(node.reward.type) ? "EquivalentEquipmentAbility" : "EquivalentEquipmentModifier")
           : this.#reason(status, this.#units(tree.system.mode),
             new Map(tree.system.nodes.map(entry => [entry.id, entry.reward.name]))) || t(`State.${status.state}`);
       }
       return;
     }
     if (action === "buy" && plan.valid && plan.pending.size) {
-      const items = [...plan.pending.values()].map(({ reward, points, effect }) => {
+      const items = [...plan.pending.values()].map(({ reward, points, effect, ability }) => {
         const level = talentRewardLevel(reward);
         const details = [reward.name];
         if (level != null && level !== "") details.push(`${t("Level")} ${level}`);
         if (effect) details.push(t(`UpgradeTrigger.${effect.trigger}`));
+        if (ability) details.push(t("UpgradeTrigger.equipped"));
         if (points != null) details.push(t("PointBadge", { points }));
         return `<li>${escape(details.join(" · "))}</li>`;
       }).join("");
@@ -322,6 +327,14 @@ export class TalentTreeWindow extends Application {
     const level = talentRewardLevel(prepared.reward);
     const extraTags = prepared.reward.type === "skill" || level == null || level === "" ? [] : [{ label: t("Level"), value: level }];
     if (this.equipment) extraTags.push({ label: t("UpgradePoints"), value: prepared.points });
+    if (prepared.ability) {
+      extraTags.push({ label: t("UpgradeActivation"), value: t("UpgradeTrigger.equipped") });
+      const { source, cost } = prepared.ability.energy;
+      if (["spell", "power"].includes(prepared.reward.type)) {
+        const label = t({ native: "AbilityEnergyNative", fp: "AbilityEnergyFP", charges: "AbilityEnergyCharges" }[source]);
+        extraTags.push({ label: t("AbilityEnergy"), value: cost ? `${label} · ${cost}` : label });
+      }
+    }
     if (prepared.effect) {
       const { trigger, attackType, attackMode, minInjury, chance } = prepared.effect;
       extraTags.push({ label: t("UpgradeActivation"), value: t(`UpgradeTrigger.${trigger}`) });

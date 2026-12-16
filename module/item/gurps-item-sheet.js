@@ -2,6 +2,7 @@ import { calculateAbilityPoints } from "../utils/relative-skill-points.mjs";
 import { TalentTreeWindow } from "../apps/talent-tree-window.js";
 import { canConfigureTalentEquipment, equipmentTalentOwnsEffect, equipmentTalentOwnsModifier } from "../services/talent-tree-service.mjs";
 import { buildEquipmentModifierAttachment } from "../utils/equipment-modifier-attachment.mjs";
+import { equipmentAbilityOrigin } from "../services/equipment-ability-service.mjs";
 import { openAttackEditor } from "../apps/attack-editor.js";
 import { attackDefenseConfiguration, presentAttackDefenses } from "../utils/attack-defense.mjs";
 import { createDefaultAttack } from "../utils/equipment-resolution.mjs";
@@ -87,6 +88,10 @@ export class GurpsItemSheet extends ItemSheet {
     constructor(...args) {
         super(...args);
         this._aliasesExpanded = false;
+    }
+
+    get isEditable() {
+        return !equipmentAbilityOrigin(this.item) && super.isEditable;
     }
 
     _getHeaderButtons() {

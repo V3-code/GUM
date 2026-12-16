@@ -5,6 +5,8 @@ import { resolveEquipment } from "../module/utils/equipment-resolution.mjs";
 import { evaluateTalentDraft, validateTalentDefinition } from "../module/utils/talent-tree.mjs";
 import { equipmentOnDamageEffects } from "../module/utils/equipment-upgrade-effect.mjs";
 import { setStateEffectGroupActive, syncItemStateEffects } from "../module/services/state-effect-service.js";
+import { activeEquipmentAbility, equipmentAbilityOrigin, spendEquipmentAbilityCharge, syncEquipmentAbilities } from "../module/services/equipment-ability-service.mjs";
+import { normalizeMagicConsumptionGroups } from "../module/utils/magic-consumption.mjs";
 import {
   adjustTalentBudget, detachLibraryEquipmentTree, enrollInTalentTree, equipmentTalentOwnsEffect, equipmentTalentOwnsModifier, getEnrolledTalentTree, purchaseTalents, revokeTalent,
   talentEnrollments, talentPurchaseSignature
@@ -193,4 +195,85 @@ test("purchases install onto one piece, preserve native effects and carry progre
   assert.equal(evaluateTalentDraft(portableTree.system, talentEnrollments(transferred)[0], []).balance, 2);
   assert.equal(collectActiveEquipmentGrantedEffects({ ...transferred.system, location: "equipped" }).length, 0);
   assert.equal(Object.keys(first.system.eqp_modifiers).length, 2);
+});
+
+test("equipment grants preserve native ability definitions and price cursed gear independently", () => {
+  const rewards = [
+    { id: "light", level: -1, energy: { source: "fp", cost: 2 }, reward: { type: "spell", name: "Light", system: { skill_level: 1 } } },
+    { id: "bolt", level: 2, energy: { source: "charges", cost: 1 }, reward: { type: "power", name: "Bolt", system: { skill_level: 0 } } },
+    { id: "ward", level: 2, reward: { type: "advantage", name: "Ward", system: { can_level: true, level: 1 } } },
+    { id: "curse", reward: { type: "disadvantage", name: "Curse", system: { points: -10, passiveEffects: { curse: { effectUuid: "Item.curse" } } } } }
+  ].map(node => ({ ...node, points: 1, tierId: "base" }));
+  const definition = { ...tree.system, nodes: rewards };
+  assert.equal(validateTalentDefinition(tiers, rewards, "equipment"), null);
+  assert.equal(validateTalentDefinition(tiers, [rewards[3]]), "UnsupportedReward");
+  const plan = evaluateTalentDraft(definition, { grants: { points: 4 }, acquisitions: [] }, rewards.map(node => node.id));
+  assert.equal(plan.drafted, 4);
+  const light = plan.pending.get("light").reward.system;
+  assert.equal(light.skill_level, -1);
+  assert.equal(normalizeMagicConsumptionGroups(light.consumptionGroups)[0].sources[0].type, "fp");
+  assert.equal(plan.pending.get("ward").reward.system.level, 2);
+  assert.equal(plan.pending.get("curse").reward.system.passiveEffects.curse.effectUuid, "Item.curse");
+});
+
+test("equipment abilities follow equip, transfer and undo, and spend the originating item's charges", async t => {
+  let id = 0;
+  const definition = { ...tree, system: { ...tree.system, nodes: [{ id: "light", tierId: "base", points: 1, sourceUuid: "Item.light",
+    energy: { source: "charges", cost: 2 }, reward: { type: "spell", name: "Light", system: { skill_level: 0 } } }] } };
+  globalThis.foundry = { utils: { deepClone: structuredClone, randomID: () => `grant${++id}` } };
+  globalThis.fromUuid = async () => definition;
+  globalThis.game = { user: { isGM: true } };
+  t.after(() => { for (const key of ["foundry", "fromUuid", "game"]) delete globalThis[key]; });
+  class Items extends Map { [Symbol.iterator]() { return this.values(); } }
+  function wearer(uuid, piece) {
+    const actor = { uuid, isOwner: true, documentName: "Actor", items: new Items(),
+      async createEmbeddedDocuments(type, docs) {
+        for (const doc of docs) {
+          const created = { ...doc, id: `item${++id}`, parent: this };
+          this.items.set(created.id, created);
+        }
+      },
+      async deleteEmbeddedDocuments(type, ids) { for (const id of ids) this.items.delete(id); }
+    };
+    piece.id = `gear${++id}`;
+    piece.parent = actor;
+    actor.items.set(piece.id, piece);
+    return actor;
+  }
+  const ring = equipment("Actor.a.Item.ring");
+  Object.assign(ring.system, { uses_mode: "charges", max_uses: 3, current_uses: 0 });
+  const first = wearer("Actor.a", ring);
+  await enrollInTalentTree(ring, definition.uuid);
+  await adjustTalentBudget(ring, definition.uuid, 1);
+  const draft = evaluateTalentDraft(definition.system, talentEnrollments(ring)[0], ["light"]);
+  assert.equal(await purchaseTalents(ring, definition.uuid, ["light"], talentPurchaseSignature("points", draft.pending)), undefined);
+  await syncEquipmentAbilities(first);
+  assert.equal(first.items.size, 1);
+
+  ring.system.location = "equipped";
+  await Promise.all([syncEquipmentAbilities(first), syncEquipmentAbilities(first)]);
+  const [spell] = [...first.items].filter(equipmentAbilityOrigin);
+  assert.equal(first.items.size, 2);
+  assert.equal(spell.name, "Light");
+  assert.equal(activeEquipmentAbility(spell).equipment, ring);
+  const attempts = await Promise.all([spendEquipmentAbilityCharge(spell, first), spendEquipmentAbilityCharge(spell, first)]);
+  assert.deepEqual(attempts, [true, false]);
+  assert.equal(ring.system.current_uses, 2);
+
+  ring.system.location = "carried";
+  assert.equal(activeEquipmentAbility(spell), null);
+  await syncEquipmentAbilities(first);
+  assert.equal(first.items.size, 1);
+
+  const moved = equipment("Actor.b.Item.ring", ring.toObject());
+  const second = wearer("Actor.b", moved);
+  first.items.delete(ring.id);
+  moved.system.location = "equipped";
+  await syncEquipmentAbilities(second);
+  const [transferredSpell] = [...second.items].filter(equipmentAbilityOrigin);
+  assert.equal(activeEquipmentAbility(transferredSpell).equipment, moved);
+  assert.equal(moved.system.current_uses, 2);
+  assert.equal(await revokeTalent(moved, definition.uuid, "light"), undefined);
+  await syncEquipmentAbilities(second);
+  assert.equal(second.items.size, 1);
 });

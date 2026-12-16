@@ -18,13 +18,19 @@
         <img src="{{reward.img}}" alt="">
         <span>{{reward.name}} <small data-cost="{{id}}" aria-live="polite">{{cost}}</small></span>
         <div class="talent-editor-values">
-          {{#if hasLevel}}<label>{{levelLabel}} <input name="level-{{id}}" data-talent-price-field="{{id}}" type="number" {{#if @root.equipment}}min="0" step="1"{{else}}step="any"{{/if}} value="{{level}}" placeholder="{{localize 'GUM.Talents.SourceLevel'}}" {{#unless @root.canEdit}}disabled{{/unless}}></label>{{/if}}
+          {{#if hasLevel}}<label>{{levelLabel}} <input name="level-{{id}}" data-talent-price-field="{{id}}" type="number" {{#if relativeLevel}}step="1"{{else if gearAbility}}min="0" step="any"{{else if @root.equipment}}min="0" step="1"{{else}}step="any"{{/if}} value="{{level}}" placeholder="{{localize 'GUM.Talents.SourceLevel'}}" {{#unless @root.canEdit}}disabled{{/unless}}></label>{{/if}}
           {{#if @root.equipment}}<label>{{localize "GUM.Talents.UpgradePoints"}} <input name="points-{{id}}" data-talent-price-field="{{id}}" type="number" min="0" step="1" value="{{upgradePoints}}" {{#unless @root.canEdit}}disabled{{/unless}}></label>{{/if}}
         </div>
         {{#if @root.canEdit}}
           <select class="talent-tier-select" name="tier-{{id}}" aria-label="{{localize 'GUM.Talents.MoveTier'}}" title="{{localize 'GUM.Talents.MoveTier'}}">{{selectOptions @root.tierOptions selected=tierId}}</select>
           {{#if sourceUuid}}<button class="talent-icon-button" type="button" data-edit-talent="refresh" data-id="{{id}}" title="{{localize 'GUM.Talents.RefreshReward'}}" aria-label="{{localize 'GUM.Talents.RefreshReward'}}"><i class="fas fa-rotate"></i></button>{{/if}}
           <button class="talent-icon-button" type="button" data-edit-talent="remove-node" data-id="{{id}}" title="{{localize 'GUM.Talents.RemoveTalent'}}" aria-label="{{localize 'GUM.Talents.RemoveTalent'}}"><i class="fas fa-trash"></i></button>
+        {{/if}}
+        {{#if usesEnergy}}
+          <div class="talent-editor-effect-fields">
+            <label>{{localize "GUM.Talents.AbilityEnergy"}} <select name="energy-source-{{id}}" data-upgrade-energy-source {{#unless @root.canEdit}}disabled{{/unless}}>{{selectOptions @root.energySources selected=energy.source}}</select></label>
+            {{#if fixedEnergy}}<label>{{localize "GUM.Talents.AbilityEnergyCost"}} <input name="energy-cost-{{id}}" type="number" min="1" step="1" value="{{energy.cost}}" {{#unless @root.canEdit}}disabled{{/unless}}></label>{{/if}}
+          </div>
         {{/if}}
         {{#if isEffect}}
           <div class="talent-editor-effect-fields">

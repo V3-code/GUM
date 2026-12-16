@@ -158,7 +158,7 @@
             {{#if compactSpells.length}}
             {{#each compactSpells as |ability|}}
             <article class="compact-ability-card item is-spell" data-item-id="{{ability.id}}">
-              <div class="compact-ability-identity"><button type="button" class="item-quick-view">{{ability.name}}</button>{{#if ability.meta}}<small>{{ability.meta}}</small>{{/if}}<div class="compact-ability-description compact-rich-text">{{{ability.description}}}</div></div>
+              <div class="compact-ability-identity"><button type="button" class="item-quick-view">{{ability.name}}</button>{{#if ability.equipmentGrantLabel}}<small>{{ability.equipmentGrantLabel}}</small>{{/if}}{{#if ability.meta}}<small>{{ability.meta}}</small>{{/if}}<div class="compact-ability-description compact-rich-text">{{{ability.description}}}</div></div>
               <div class="compact-attack-metrics"><a class="compact-action-stat is-nh rollable" data-type="{{ability.type}}" data-roll-value="{{ability.finalNh}}" data-label="{{ability.name}}" data-item-id="{{ability.id}}"><small>NH</small><strong>{{ability.finalNh}}</strong></a>{{#if ability.damageFormula}}<a class="compact-action-stat is-damage rollable-damage" data-item-id="{{ability.id}}"><small>{{localize "GUM.Equipment.Attacks.Damage"}}</small><strong>{{ability.damageFormula}} {{ability.damageType}}</strong></a>{{/if}}{{#if ability.stateControls.length}}<span class="compact-state-controls">{{#each ability.stateControls as |state|}}<button type="button" class="compact-state-toggle item-toggle-state-effect-group {{#if state.active}}is-active{{/if}}" data-group-id="{{state.id}}" role="switch" aria-checked="{{#if state.active}}true{{else}}false{{/if}}" title="{{state.name}}"><span aria-hidden="true"></span></button>{{/each}}</span>{{/if}}</div>
             </article>
             {{/each}}
@@ -166,7 +166,7 @@
             {{#if compactPowers.length}}
             {{#each compactPowers as |ability|}}
             <article class="compact-ability-card item is-power" data-item-id="{{ability.id}}">
-              <div class="compact-ability-identity"><button type="button" class="item-quick-view">{{ability.name}}</button>{{#if ability.meta}}<small>{{ability.meta}}</small>{{/if}}<div class="compact-ability-description compact-rich-text">{{{ability.description}}}</div></div>
+              <div class="compact-ability-identity"><button type="button" class="item-quick-view">{{ability.name}}</button>{{#if ability.equipmentGrantLabel}}<small>{{ability.equipmentGrantLabel}}</small>{{/if}}{{#if ability.meta}}<small>{{ability.meta}}</small>{{/if}}<div class="compact-ability-description compact-rich-text">{{{ability.description}}}</div></div>
               <div class="compact-attack-metrics"><a class="compact-action-stat is-nh rollable" data-type="{{ability.type}}" data-roll-value="{{ability.finalNh}}" data-label="{{ability.name}}" data-item-id="{{ability.id}}"><small>NH</small><strong>{{ability.finalNh}}</strong></a>{{#if ability.damageFormula}}<a class="compact-action-stat is-damage rollable-damage" data-item-id="{{ability.id}}"><small>{{localize "GUM.Equipment.Attacks.Damage"}}</small><strong>{{ability.damageFormula}} {{ability.damageType}}</strong></a>{{/if}}{{#if ability.stateControls.length}}<span class="compact-state-controls">{{#each ability.stateControls as |state|}}<button type="button" class="compact-state-toggle item-toggle-state-effect-group {{#if state.active}}is-active{{/if}}" data-group-id="{{state.id}}" role="switch" aria-checked="{{#if state.active}}true{{else}}false{{/if}}" title="{{state.name}}"><span aria-hidden="true"></span></button>{{/each}}</span>{{/if}}</div>
             </article>
             {{/each}}
@@ -181,7 +181,7 @@
           <div class="compact-trait-list">
             {{#each compactTraits as |trait|}}
             <article class="compact-trait item compact-trait--{{trait.type}}" data-item-id="{{trait.id}}">
-              <button type="button" class="compact-entry-name item-quick-view">{{trait.name}}</button>
+              <button type="button" class="compact-entry-name item-quick-view">{{trait.name}}</button>{{#if trait.equipmentGrantLabel}}<small>{{trait.equipmentGrantLabel}}</small>{{/if}}
               {{#if trait.selfControlRoll}}<a class="compact-cr rollable" data-type="attribute" data-roll-value="{{trait.selfControlRoll}}" data-label="{{trait.name}}" data-item-id="{{trait.id}}">CR {{trait.selfControlRoll}}</a>{{/if}}
               <div class="compact-entry-description compact-rich-text">{{{trait.description}}}</div>
               {{#if trait.stateControls.length}}<span class="compact-state-controls">{{#each trait.stateControls as |state|}}<button type="button" class="compact-state-toggle item-toggle-state-effect-group {{#if state.active}}is-active{{/if}}" data-group-id="{{state.id}}" role="switch" aria-checked="{{#if state.active}}true{{else}}false{{/if}}" title="{{state.name}}"><span aria-hidden="true"></span></button>{{/each}}</span>{{/if}}

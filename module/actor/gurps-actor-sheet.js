@@ -7,6 +7,7 @@ import { normalizeGurpsDamageExpression } from "../utils/damage-normalization.js
 import { getBodyLocationDefinition, getBodyProfile, getBodyProfileLocationKeys, listBodyLocations, listBodyProfiles, localizeBodyGroupLabel, localizeBodyLocationLabel, localizeBodyProfileLabel } from "../config/body-profiles.js";
 import { TemplateBrowser } from "../apps/template-browser.js";
 import { equipmentOnDamageEffects } from "../utils/equipment-upgrade-effect.mjs";
+import { activeEquipmentAbility, equipmentAbilityOrigin } from "../services/equipment-ability-service.mjs";
 import { TalentTreeWindow } from "../apps/talent-tree-window.js";
 import { templateEntryDisplayName } from "../utils/template-entry-display.mjs";
 import { GumPreviewDialog } from "../apps/preview-dialog.js";
@@ -214,6 +215,12 @@ async getData(options) {
 
         // Agrupa todos os itens por tipo
         const itemsByType = context.actor.items.reduce((acc, item) => {
+            const origin = equipmentAbilityOrigin(item);
+            if (origin) {
+                const equipment = this.actor.items.get(origin.equipmentId);
+                if (!activeEquipmentAbility(item, this.actor)) return acc;
+                item.equipmentGrantLabel = game.i18n.format("GUM.Talents.GrantedByEquipment", { name: equipment.name });
+            }
           const type = item.type;
           if (!acc[type]) acc[type] = [];
           acc[type].push(item);
@@ -800,7 +807,7 @@ async getData(options) {
         spells.forEach((spell) => {
             const system = spell.system || {};
             const damage = system.damage || {};
-            const identityParts = [system.source, system.spell_class, system.spell_school, system.usage_type]
+            const identityParts = [system.source, system.spell_class, system.spell_school, system.usage_type, spell.equipmentGrantLabel]
                 .map(value => String(value || '').trim())
                 .filter(Boolean);
             const additionalDamageLabels = [
@@ -854,7 +861,7 @@ async getData(options) {
         powers.forEach((power) => {
             const system = power.system || {};
             const damage = system.damage || {};
-            const identityParts = [system.source, system.spell_class, system.usage_type]
+            const identityParts = [system.source, system.spell_class, system.usage_type, power.equipmentGrantLabel]
                 .map(value => String(value || '').trim())
                 .filter(Boolean);
             const additionalDamageLabels = [
@@ -7485,7 +7492,7 @@ _calculateSocialPoints() {
 }
 
 _calculatePointsSummary() {
-  const items = Array.from(this.actor.items || []);
+  const items = Array.from(this.actor.items || []).filter(item => !item.flags?.gum?.equipmentAbility);
   const attributeRows = this._calculateAttributePoints();
   const secondaryKeys = [
     "hp", "fp", "basic_speed", "basic_move", "enhanced_move", "dodge",

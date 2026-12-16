@@ -1,9 +1,10 @@
 import { calculateItemTraitCost } from "./trait-cost.mjs";
 import { calculateAbilityPoints } from "./relative-skill-points.mjs";
 import { prepareEquipmentUpgradeEffect } from "./equipment-upgrade-effect.mjs";
+import { EQUIPMENT_ABILITY_TYPES } from "../services/equipment-ability-service.mjs";
 
 export const TALENT_REWARD_TYPES = ["advantage", "skill", "spell", "power"];
-const EQUIPMENT_REWARD_TYPES = ["eqp_modifier", "effect"];
+const EQUIPMENT_REWARD_TYPES = ["eqp_modifier", "effect", ...EQUIPMENT_ABILITY_TYPES];
 
 export function talentRewardTypes(scope) {
   return scope === "equipment" ? EQUIPMENT_REWARD_TYPES : TALENT_REWARD_TYPES;
@@ -12,7 +13,7 @@ export function talentRewardTypes(scope) {
 export function talentRewardLevel(reward) {
   if (reward.type === "effect") return null;
   if (reward.type === "eqp_modifier") return reward.system.level ?? 1;
-  return reward.type === "advantage" || reward.system.can_level ? reward.system.level : reward.system.skill_level;
+  return ["advantage", "disadvantage"].includes(reward.type) || reward.system.can_level ? reward.system.level : reward.system.skill_level;
 }
 
 export function prepareTalentReward(node, scope = "actor") {
@@ -25,6 +26,24 @@ export function prepareTalentReward(node, scope = "actor") {
     if (reward.type === "effect") {
       const effect = prepareEquipmentUpgradeEffect(node);
       return effect ? { reward, points, effect } : null;
+    }
+    if (EQUIPMENT_ABILITY_TYPES.includes(reward.type)) {
+      const trait = ["advantage", "disadvantage"].includes(reward.type) || system.can_level;
+      if (node.level != null) {
+        if (!Number.isFinite(node.level) || (trait ? node.level < 0 : !Number.isInteger(node.level))) return null;
+        if (trait) system.level = node.level;
+        else system.skill_level = node.level;
+      }
+      const energy = ["spell", "power"].includes(reward.type) ? node.energy ?? { source: "native" } : { source: "native" };
+      if (!["native", "fp", "charges"].includes(energy.source)) return null;
+      if (energy.source !== "native") {
+        if (!Number.isSafeInteger(energy.cost) || energy.cost < 1) return null;
+        system.consumptionGroups = energy.source === "fp" ? { equipment: {
+          id: "equipment", amount: String(energy.cost), trigger: "attempt", confirm: false, sources: { fp: { id: "fp", type: "fp" } }
+        } } : {};
+        system[reward.type === "spell" ? "mana_cost" : "activation_cost"] = energy.source === "fp" ? `${energy.cost} PF` : String(energy.cost);
+      }
+      return { reward, points, ability: { energy: energy.source === "native" ? { source: "native" } : energy } };
     }
     const level = node.level ?? Number(system.level ?? 1);
     if (!Number.isSafeInteger(level) || level < 0) return null;
@@ -99,7 +118,7 @@ export function validateTalentDefinition(tiers, nodes, scope = "actor") {
     if (!positions.has(node.tierId) || (node.level != null && !Number.isFinite(node.level))) return "InvalidTalent";
     if (scope === "equipment") {
       if (node.reward.type === "effect" && !prepareEquipmentUpgradeEffect(node)) return "InvalidUpgradeEffect";
-      if (!prepareTalentReward(node, scope)) return "InvalidUpgradePrice";
+      if (!prepareTalentReward(node, scope)) return EQUIPMENT_ABILITY_TYPES.includes(node.reward.type) ? "InvalidUpgradeAbility" : "InvalidUpgradePrice";
     } else if (hasNegativeTalentCost(node)) return "NegativeCost";
     for (const id of talentPrerequisiteIds(node)) {
       const prerequisite = byId.get(id);

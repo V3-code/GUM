@@ -1,6 +1,7 @@
 import { hasNegativeTalentCost, prepareTalentReward, talentRewardTypes, talentPrerequisiteIds, talentPrerequisiteOptions, validateTalentDefinition } from "../utils/talent-tree.mjs";
 import { EQUIPMENT_UPGRADE_ATTACK_TYPES, EQUIPMENT_UPGRADE_DAMAGE_TRIGGER, EQUIPMENT_UPGRADE_EFFECT_TRIGGERS } from "../utils/equipment-upgrade-effect.mjs";
 import { isPersistentStateEffectAction, STATE_EFFECT_MODES } from "../utils/state-effect-groups.mjs";
+import { EQUIPMENT_ABILITY_TYPES } from "../services/equipment-ability-service.mjs";
 
 const { ItemSheet } = foundry.appv1.sheets;
 const t = key => game.i18n.localize(`GUM.Talents.${key}`);
@@ -36,17 +37,23 @@ export class TalentTreeSheet extends ItemSheet {
       modes: { points: t("Points"), quantity: t("Quantity") },
       effectTriggers: Object.fromEntries(EQUIPMENT_UPGRADE_EFFECT_TRIGGERS.map(trigger => [trigger, t(`UpgradeTrigger.${trigger}`)])),
       attackTypes: Object.fromEntries(EQUIPMENT_UPGRADE_ATTACK_TYPES.map(type => [type, t(`UpgradeAttackType.${type}`)])),
+      energySources: { native: t("AbilityEnergyNative"), fp: t("AbilityEnergyFP"), charges: t("AbilityEnergyCharges") },
       tiers: system.tiers.map((tier, index) => ({
         ...tier, number: index + 1,
         nodes: system.nodes.filter(node => node.tierId === tier.id).map(node => {
           const alternatives = talentPrerequisiteOptions(node, system.tiers, system.nodes);
           const isEffect = node.reward.type === "effect";
+          const gearAbility = equipment && EQUIPMENT_ABILITY_TYPES.includes(node.reward.type);
+          const relativeLevel = gearAbility && ["spell", "power"].includes(node.reward.type) && !node.reward.system.can_level;
+          const energy = { source: "native", cost: 1, ...node.energy };
           const effect = { trigger: STATE_EFFECT_MODES.EQUIPPED, attackType: "all", minInjury: 1, chance: 100, ...node.effect };
           return {
             ...node, cost: this.#cost(node), upgradePoints: node.points ?? 1, hasAlternatives: alternatives.length > 0,
             isEffect, effect, damageTrigger: effect.trigger === EQUIPMENT_UPGRADE_DAMAGE_TRIGGER,
-            hasLevel: !isEffect && (node.reward.type !== "advantage" || node.reward.system.can_level || node.level != null),
-            levelLabel: t(equipment || node.reward.type === "advantage" || node.reward.system.can_level ? "Level" : "RelativeLevel"),
+            gearAbility, relativeLevel, energy, fixedEnergy: energy.source !== "native",
+            usesEnergy: gearAbility && ["spell", "power"].includes(node.reward.type),
+            hasLevel: !isEffect && (!["advantage", "disadvantage"].includes(node.reward.type) || node.reward.system.can_level || node.level != null),
+            levelLabel: t(relativeLevel || (!equipment && node.reward.type !== "advantage" && !node.reward.system.can_level) ? "RelativeLevel" : "Level"),
             prerequisites: talentPrerequisiteIds(node).map(id => ({ id, name: names.get(id) || id })),
             alternatives: Object.fromEntries(alternatives.map(other => [other.id, other.reward.name]))
           };
@@ -78,6 +85,11 @@ export class TalentTreeSheet extends ItemSheet {
       if (level !== undefined) node.level = level === "" ? null : Number(level);
       const points = form.elements[`points-${node.id}`]?.value;
       if (points !== undefined) node.points = points === "" ? 1 : Number(points);
+      const energySource = form.elements[`energy-source-${node.id}`]?.value;
+      if (energySource) {
+        const cost = form.elements[`energy-cost-${node.id}`]?.value;
+        node.energy = { source: energySource, cost: cost === undefined ? node.energy?.cost ?? 1 : Number(cost) };
+      }
       const trigger = form.elements[`effect-trigger-${node.id}`]?.value;
       if (trigger) {
         node.effect = { ...node.effect, trigger };
@@ -100,7 +112,7 @@ export class TalentTreeSheet extends ItemSheet {
       const node = this.draft.system.nodes.find(entry => entry.id === event.currentTarget.dataset.talentPriceField);
       if (node) html.find(`[data-cost="${node.id}"]`).text(this.#cost(node));
     });
-    html.on("change", ".talent-tier-select, [name=scope], [data-upgrade-effect-trigger]", () => {
+    html.on("change", ".talent-tier-select, [name=scope], [data-upgrade-effect-trigger], [data-upgrade-energy-source]", () => {
       this.#readForm();
       this.render();
     });
@@ -136,7 +148,7 @@ export class TalentTreeSheet extends ItemSheet {
         if (!source) return ui.notifications.warn(t("MissingSource"));
         if (!talentRewardTypes(system.scope).includes(source.type)) return ui.notifications.warn(t(system.scope === "equipment" ? "UnsupportedEquipmentReward" : "UnsupportedReward"));
         const reward = this.#snapshot(source);
-        if (hasNegativeTalentCost({ ...node, reward })) return ui.notifications.warn(t("NegativeCost"));
+        if (system.scope !== "equipment" && hasNegativeTalentCost({ ...node, reward })) return ui.notifications.warn(t("NegativeCost"));
         node.reward = reward;
       }
       this.render();
@@ -155,7 +167,7 @@ export class TalentTreeSheet extends ItemSheet {
       }
       const tierId = event.currentTarget.dataset.talentDrop;
       const reward = this.#snapshot(source);
-      if (hasNegativeTalentCost({ reward })) return ui.notifications.warn(t("NegativeCost"));
+      if (scope !== "equipment" && hasNegativeTalentCost({ reward })) return ui.notifications.warn(t("NegativeCost"));
       this.draft.system.nodes.push({
         id: foundry.utils.randomID(), tierId, requires: [], sourceUuid: source.uuid,
         level: null, reward

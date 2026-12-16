@@ -2,6 +2,7 @@ import { canRevokeTalent, evaluateTalentDraft, hasNegativeTalentCost, TALENT_REW
 import { buildEquipmentModifierAttachment } from "../utils/equipment-modifier-attachment.mjs";
 import { buildEquipmentUpgradeEffectAttachment, EQUIPMENT_UPGRADE_DAMAGE_TRIGGER, findEquipmentUpgradeEffect, prepareEquipmentUpgradeEffect } from "../utils/equipment-upgrade-effect.mjs";
 import { isPersistentStateEffectAction } from "../utils/state-effect-groups.mjs";
+import { EQUIPMENT_ABILITY_TYPES, equipmentAbilityOrigin } from "./equipment-ability-service.mjs";
 
 const mutations = new Map();
 const treeType = "talent_tree";
@@ -131,12 +132,18 @@ export function adjustTalentBudget(actor, uuid, amount) {
 export function findEquivalentTalentItem(actor, node) {
   if (talentScope(actor) === "equipment") {
     if (node.reward.type === "effect") return findEquipmentUpgradeEffect(actor, prepareEquipmentUpgradeEffect(node));
+    if (EQUIPMENT_ABILITY_TYPES.includes(node.reward.type)) return installedEquipmentAbility(talentEnrollments(actor), node);
     return Object.values(actor.system.eqp_modifiers || {}).find(modifier => equivalentEquipmentModifier(modifier, node));
   }
-  return actor.items.find(item => item.type === node.reward.type && (
+  return actor.items.find(item => !equipmentAbilityOrigin(item) && item.type === node.reward.type && (
     (node.sourceUuid && [item.flags?.gum?.hybridImport?.sourceUuid, item.flags?.core?.sourceId, item._stats?.compendiumSource].includes(node.sourceUuid))
     || item.name.trim().toLocaleLowerCase() === node.reward.name.trim().toLocaleLowerCase()
   ));
+}
+
+function installedEquipmentAbility(records, node) {
+  return records.some(record => record.acquisitions.some(({ ability }) => ability?.reward.type === node.reward.type
+    && (ability.sourceUuid && node.sourceUuid ? ability.sourceUuid === node.sourceUuid : ability.reward.name === node.reward.name)));
 }
 
 function equivalentEquipmentModifier(modifier, node) {
@@ -154,11 +161,15 @@ async function purchaseEquipmentUpgrades(item, tree, records, record, pending, n
   const modifiers = Object.values(item.system.eqp_modifiers || {});
   const effectLists = { stateEffectGroups: { ...item.system.stateEffectGroups }, onDamageEffects: { ...item.system.onDamageEffects } };
   const changes = {};
-  for (const [nodeId, { reward, points, effect }] of pending) {
+  for (const [nodeId, { reward, points, effect, ability }] of pending) {
     const node = nodes.get(nodeId);
     const id = foundry.utils.randomID();
     const acquisition = { nodeId, name: reward.name, points, requires: talentPrerequisiteIds(node) };
-    if (effect) {
+    if (ability) {
+      if (installedEquipmentAbility(records, node)) return "EquivalentEquipmentAbility";
+      acquisition.ability = { ...ability, id, sourceUuid: node.sourceUuid, reward };
+      acquisition.level = talentRewardLevel(reward) ?? null;
+    } else if (effect) {
       if (findEquipmentUpgradeEffect({ system: effectLists }, effect)) return "EquivalentEquipmentEffect";
       const source = await fromUuid(effect.effectUuid).catch(() => null);
       if (source?.type !== "effect") return "MissingUpgradeEffect";
@@ -229,7 +240,7 @@ export function linkTalentItem(actor, uuid, nodeId, itemId) {
     const tree = record && await getEnrolledTalentTree(actor, record);
     const node = tree?.system.nodes.find(entry => entry.id === nodeId);
     const item = actor.items.get(itemId);
-    if (!record || !node || !TALENT_REWARD_TYPES.includes(node.reward?.type) || item?.type !== node.reward.type) return "InvalidTalent";
+    if (!record || !node || equipmentAbilityOrigin(item) || !TALENT_REWARD_TYPES.includes(node.reward?.type) || item?.type !== node.reward.type) return "InvalidTalent";
     if (record.acquisitions.some(entry => entry.nodeId === nodeId)
       || records.some(entry => entry.acquisitions.some(acquisition => acquisition.itemId === itemId))) return "AlreadyLinked";
     const status = evaluateTalentDraft(tree.system, record, []).status.get(nodeId);

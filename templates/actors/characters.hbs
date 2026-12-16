@@ -590,7 +590,7 @@
                     <div class="card-details">
                       <span class="characteristic-kind {{this.type}}">{{this.characteristicKindLabel}}</span>
                       {{#if this.characteristicIsRacial}}<span class="characteristic-kind racial">{{localize 'GUM.Characteristics.Racial'}}</span>{{/if}}
-                      <span class="card-points" title="{{localize 'GUM.Characteristics.PointCost'}}">{{characteristicPoints this}} {{localize 'GUM.Characteristics.PointsAbbreviation'}}</span>
+                      {{#if this.equipmentGrantLabel}}<span>{{this.equipmentGrantLabel}}</span>{{else}}<span class="card-points" title="{{localize 'GUM.Characteristics.PointCost'}}">{{characteristicPoints this}} {{localize 'GUM.Characteristics.PointsAbbreviation'}}</span>{{/if}}
                     </div>
                   </div>
                   <div class="item-controls">
