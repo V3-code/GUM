@@ -161,7 +161,7 @@ async function purchaseEquipmentUpgrades(item, tree, records, record, pending, n
   const modifiers = Object.values(item.system.eqp_modifiers || {});
   const effectLists = { stateEffectGroups: { ...item.system.stateEffectGroups }, onDamageEffects: { ...item.system.onDamageEffects } };
   const changes = {};
-  for (const [nodeId, { reward, points, effect, ability }] of pending) {
+  for (const [nodeId, { reward, points, itemPoints, effect, ability }] of pending) {
     const node = nodes.get(nodeId);
     const id = foundry.utils.randomID();
     const acquisition = { nodeId, name: reward.name, points, requires: talentPrerequisiteIds(node) };
@@ -169,6 +169,7 @@ async function purchaseEquipmentUpgrades(item, tree, records, record, pending, n
       if (installedEquipmentAbility(records, node)) return "EquivalentEquipmentAbility";
       acquisition.ability = { ...ability, id, sourceUuid: node.sourceUuid, reward };
       acquisition.level = talentRewardLevel(reward) ?? null;
+      acquisition.itemPoints = itemPoints;
     } else if (effect) {
       if (findEquipmentUpgradeEffect({ system: effectLists }, effect)) return "EquivalentEquipmentEffect";
       const source = await fromUuid(effect.effectUuid).catch(() => null);

@@ -16,6 +16,44 @@ export function talentRewardLevel(reward) {
   return ["advantage", "disadvantage"].includes(reward.type) || reward.system.can_level ? reward.system.level : reward.system.skill_level;
 }
 
+function setTalentRewardLevel(reward, level) {
+  if (level == null) return;
+  const { type, system } = reward;
+  if (system.can_level || type === "advantage" || type === "disadvantage") {
+    system.level = level;
+  } else {
+    system.skill_level = level;
+    if (system.auto_points !== false) {
+      const field = type === "power" ? "points_skill" : "points";
+      system[field] = calculateAbilityPoints(system, level);
+    }
+  }
+}
+
+function talentItemPoints(reward) {
+  const { type, system } = reward;
+  if (type === "power" || type === "advantage" || type === "disadvantage") {
+    return calculateItemTraitCost(reward).finalPoints + (type === "power" ? Number(system.points_skill || 0) : 0);
+  }
+  return Number(system.points);
+}
+
+function equipmentAbilityItemPoints(reward) {
+  try {
+    const points = talentItemPoints(reward);
+    return Number.isFinite(points) ? points : null;
+  } catch { return null; }
+}
+
+function acquiredAbilityItemPoints(entry) {
+  if (!entry.ability?.reward) return null;
+  if (Object.hasOwn(entry, "itemPoints")) return entry.itemPoints;
+  const reward = structuredClone(entry.ability.reward);
+  // Recalculate older spell snapshots whose relative level was set without updating their points.
+  setTalentRewardLevel(reward, entry.level);
+  return equipmentAbilityItemPoints(reward);
+}
+
 export function prepareTalentReward(node, scope = "actor") {
   if (!talentRewardTypes(scope).includes(node.reward?.type)) return null;
   const reward = structuredClone(node.reward);
@@ -31,8 +69,7 @@ export function prepareTalentReward(node, scope = "actor") {
       const trait = ["advantage", "disadvantage"].includes(reward.type) || system.can_level;
       if (node.level != null) {
         if (!Number.isFinite(node.level) || (trait ? node.level < 0 : !Number.isInteger(node.level))) return null;
-        if (trait) system.level = node.level;
-        else system.skill_level = node.level;
+        setTalentRewardLevel(reward, node.level);
       }
       const energy = ["spell", "power"].includes(reward.type) ? node.energy ?? { source: "native" } : { source: "native" };
       if (!["native", "fp", "charges"].includes(energy.source)) return null;
@@ -43,7 +80,7 @@ export function prepareTalentReward(node, scope = "actor") {
         } } : {};
         system[reward.type === "spell" ? "mana_cost" : "activation_cost"] = energy.source === "fp" ? `${energy.cost} PF` : String(energy.cost);
       }
-      return { reward, points, ability: { energy: energy.source === "native" ? { source: "native" } : energy } };
+      return { reward, points, itemPoints: equipmentAbilityItemPoints(reward), ability: { energy: energy.source === "native" ? { source: "native" } : energy } };
     }
     const level = node.level ?? Number(system.level ?? 1);
     if (!Number.isSafeInteger(level) || level < 0) return null;
@@ -51,19 +88,8 @@ export function prepareTalentReward(node, scope = "actor") {
     system.enabled = true;
     return { reward, points };
   }
-  if (node.level !== null && node.level !== undefined) {
-    if (system.can_level || reward.type === "advantage") system.level = node.level;
-    else {
-      system.skill_level = node.level;
-      if (system.auto_points !== false) {
-        const field = reward.type === "power" ? "points_skill" : "points";
-        system[field] = calculateAbilityPoints(system, node.level);
-      }
-    }
-  }
-  const points = reward.type === "advantage" || reward.type === "power"
-    ? calculateItemTraitCost(reward).finalPoints + (reward.type === "power" ? Number(system.points_skill || 0) : 0)
-    : Number(system.points);
+  setTalentRewardLevel(reward, node.level);
+  const points = talentItemPoints(reward);
   const negativeCost = points < 0;
   return { reward, points: Number.isFinite(points) && !negativeCost ? points : null, negativeCost };
 }
@@ -148,9 +174,10 @@ export function evaluateTalentDraft(tree, enrollment, selectedIds) {
     const cost = prepared && !prepared.negativeCost ? (mode === "quantity" ? 1 : prepared.points) : null;
     if (acquired.has(node.id)) {
       const entry = acquired.get(node.id);
-      return { state: "acquired", cost: entry.waived ? 0 : talentUnits(mode, entry), points: entry.waived ? prepared?.points : entry.points, level: entry.level, effect: entry.effect };
+      return { state: "acquired", cost: entry.waived ? 0 : talentUnits(mode, entry), points: entry.waived ? prepared?.points : entry.points,
+        level: entry.level, effect: entry.effect, itemPoints: entry.ability ? acquiredAbilityItemPoints(entry) : null };
     }
-    const price = { cost, points: prepared?.points };
+    const price = { cost, points: prepared?.points, itemPoints: prepared?.itemPoints };
     if (pending.has(node.id)) return { state: "selected", ...price };
     if (prepared?.negativeCost) return { state: "blocked", reason: "NegativeCost", ...price };
     if (!tier) return { state: "blocked", reason: "InvalidCost", ...price };

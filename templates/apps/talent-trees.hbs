@@ -52,7 +52,7 @@
               <button class="talent-node-card" type="button" data-talent-action="toggle" data-talent-node="{{id}}" data-id="{{id}}" title="{{tooltip}}" aria-label="{{tooltip}}" aria-pressed="{{#if requested}}true{{else}}false{{/if}}">
                 <span class="talent-node-portrait"><img src="{{img}}" alt=""><i class="fas {{stateIcon}}" aria-hidden="true"></i></span>
                 <span class="talent-node-name">{{name}}</span>
-                {{#if price}}<span class="talent-cost">{{price}}</span>{{/if}}
+                {{#if price}}<span class="talent-cost">{{price}}{{#if itemPrice}}<span class="talent-item-cost">{{itemPrice}}</span>{{/if}}</span>{{/if}}
               </button>
               <button class="talent-icon-button talent-details" type="button" data-talent-action="details" data-id="{{id}}" aria-label="{{localize 'GUM.Talents.Details'}} · {{name}}" title="{{localize 'GUM.Talents.Details'}}"><i class="fas fa-circle-info"></i></button>
               {{#if @root.gm}}{{#unless @root.library}}
@@ -83,6 +83,7 @@
             {{#if levelLabel}}<span>{{levelLabel}}</span>{{/if}}
             {{#if activationLabel}}<span>{{activationLabel}}</span>{{/if}}
             {{#if price}}<span>{{price}}</span>{{/if}}
+            {{#if itemPrice}}<span>{{itemPrice}}</span>{{/if}}
           </p>
           {{#if reason}}<p class="talent-inspection-reason">{{reason}}</p>{{/if}}
         </header>

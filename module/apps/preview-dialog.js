@@ -101,7 +101,7 @@ export class GumPreviewDialog {
     return s.chat_description || s.description || s.notes || s.features || "<i>Sem descrição.</i>";
   }
 
-  static buildItemTags(item, { extraTags = [], characterPointCost = null } = {}) {
+  static buildItemTags(item, { extraTags = [], characterPointCost = null, characterPointLabel = "Pontos" } = {}) {
     const s = item?.system || {};
     const tags = [];
     const add = (label, value) => { if (hasValue(value)) tags.push({ label, value }); };
@@ -180,7 +180,7 @@ export class GumPreviewDialog {
       add("Custo", s.total_cost ? `$${s.total_cost}` : null);
     }
 
-    add("Pontos", characterPointCost);
+    add(characterPointLabel, characterPointCost);
     add("REF", s.ref);
     return [...tags, ...extraTags];
   }

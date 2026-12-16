@@ -199,9 +199,9 @@ test("purchases install onto one piece, preserve native effects and carry progre
 
 test("equipment grants preserve native ability definitions and price cursed gear independently", () => {
   const rewards = [
-    { id: "light", level: -1, energy: { source: "fp", cost: 2 }, reward: { type: "spell", name: "Light", system: { skill_level: 1 } } },
-    { id: "bolt", level: 2, energy: { source: "charges", cost: 1 }, reward: { type: "power", name: "Bolt", system: { skill_level: 0 } } },
-    { id: "ward", level: 2, reward: { type: "advantage", name: "Ward", system: { can_level: true, level: 1 } } },
+    { id: "light", level: -1, energy: { source: "fp", cost: 2 }, reward: { type: "spell", name: "Light", system: { skill_level: 1, points: 4, difficulty: "M" } } },
+    { id: "bolt", level: 2, energy: { source: "charges", cost: 1 }, reward: { type: "power", name: "Bolt", system: { level: 1, can_level: true, points: 5, points_per_level: 3, points_skill: 2 } } },
+    { id: "ward", level: 2, reward: { type: "advantage", name: "Ward", system: { can_level: true, level: 1, points_per_level: 3 } } },
     { id: "curse", reward: { type: "disadvantage", name: "Curse", system: { points: -10, passiveEffects: { curse: { effectUuid: "Item.curse" } } } } }
   ].map(node => ({ ...node, points: 1, tierId: "base" }));
   const definition = { ...tree.system, nodes: rewards };
@@ -209,17 +209,23 @@ test("equipment grants preserve native ability definitions and price cursed gear
   assert.equal(validateTalentDefinition(tiers, [rewards[3]]), "UnsupportedReward");
   const plan = evaluateTalentDraft(definition, { grants: { points: 4 }, acquisitions: [] }, rewards.map(node => node.id));
   assert.equal(plan.drafted, 4);
+  assert.deepEqual([...plan.pending.values()].map(entry => entry.itemPoints), [1, 13, 6, -10]);
+  assert.equal(evaluateTalentDraft({ ...definition, mode: "quantity" }, { grants: { quantity: 1 } }, ["bolt"]).status.get("bolt").itemPoints, 13);
   const light = plan.pending.get("light").reward.system;
   assert.equal(light.skill_level, -1);
   assert.equal(normalizeMagicConsumptionGroups(light.consumptionGroups)[0].sources[0].type, "fp");
   assert.equal(plan.pending.get("ward").reward.system.level, 2);
   assert.equal(plan.pending.get("curse").reward.system.passiveEffects.curse.effectUuid, "Item.curse");
+
+  const legacy = { nodeId: "light", points: 1, level: -1, ability: { reward: rewards[0].reward } };
+  const acquired = evaluateTalentDraft(definition, { grants: { points: 1 }, acquisitions: [legacy] }, []);
+  assert.equal(acquired.status.get("light").itemPoints, 1);
 });
 
 test("equipment abilities follow equip, transfer and undo, and spend the originating item's charges", async t => {
   let id = 0;
   const definition = { ...tree, system: { ...tree.system, nodes: [{ id: "light", tierId: "base", points: 1, sourceUuid: "Item.light",
-    energy: { source: "charges", cost: 2 }, reward: { type: "spell", name: "Light", system: { skill_level: 0 } } }] } };
+    energy: { source: "charges", cost: 2 }, reward: { type: "spell", name: "Light", system: { skill_level: 0, points: 2 } } }] } };
   globalThis.foundry = { utils: { deepClone: structuredClone, randomID: () => `grant${++id}` } };
   globalThis.fromUuid = async () => definition;
   globalThis.game = { user: { isGM: true } };
@@ -247,6 +253,7 @@ test("equipment abilities follow equip, transfer and undo, and spend the origina
   await adjustTalentBudget(ring, definition.uuid, 1);
   const draft = evaluateTalentDraft(definition.system, talentEnrollments(ring)[0], ["light"]);
   assert.equal(await purchaseTalents(ring, definition.uuid, ["light"], talentPurchaseSignature("points", draft.pending)), undefined);
+  assert.equal(talentEnrollments(ring)[0].acquisitions[0].itemPoints, 2);
   await syncEquipmentAbilities(first);
   assert.equal(first.items.size, 1);
 

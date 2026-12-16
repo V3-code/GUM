@@ -150,6 +150,7 @@
 .talent-node-portrait i { position: absolute; inset: auto -5px -4px auto; display: grid; place-items: center; width: 16px; height: 16px; border: 1px solid var(--talent-line); border-radius: 50%; background: var(--talent-bg); color: var(--talent-edge-incoming); font-size: 8px; }
 .talent-node-name { color: var(--talent-ink); font-size: 11px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
 .talent-cost { min-height: 14px; color: var(--talent-edge-incoming); font-size: 10px; font-variant-numeric: tabular-nums; }
+.talent-item-cost { display: block; color: var(--talent-muted); }
 .talent-blocked .talent-node-portrait img { opacity: .55; filter: grayscale(.7); }
 .talent-blocked .talent-node-name, .talent-blocked .talent-node-portrait i { color: var(--talent-muted); }
 .talent-acquired .talent-node-portrait i, .talent-status-label.is-acquired { color: var(--talent-acquired); }
