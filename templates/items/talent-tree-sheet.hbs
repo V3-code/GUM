@@ -74,7 +74,7 @@
         </div>
       </div>
       {{/each}}
-      {{#if @root.canEdit}}<div class="talent-drop-hint"><i class="fas fa-plus"></i> {{#if @root.trait}}{{localize "GUM.Talents.TraitDropHint"}}{{else if @root.equipment}}{{localize "GUM.Talents.EquipmentDropHint"}}{{else}}{{localize "GUM.Talents.DropHint"}}{{/if}}</div>{{/if}}
+      {{#if @root.canEdit}}<div class="talent-drop-hint"><i class="fas fa-plus"></i> {{#if @root.spell}}{{localize "GUM.Talents.SpellDropHint"}}{{else if @root.linkedEffects}}{{localize "GUM.Talents.TraitDropHint"}}{{else if @root.equipment}}{{localize "GUM.Talents.EquipmentDropHint"}}{{else}}{{localize "GUM.Talents.DropHint"}}{{/if}}</div>{{/if}}
     </section>
     {{/each}}
   </div>

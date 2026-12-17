@@ -257,6 +257,53 @@ test("power trees use the native acquisition mode and install and revoke activat
   assert.deepEqual(Object.keys(item.system.modifiers), []);
 });
 
+test("spell trees purchase native effect links while preserving study points and casting costs", async t => {
+  const flash = { type: "effect", name: "Flash", system: { actions: [{ type: "resource_change" }] } };
+  const glow = { type: "effect", name: "Glow", system: { actions: [{ type: "attribute" }] } };
+  const nodes = [
+    { id: "flash", tierId: "base", sourceUuid: "Item.flash", budget: "points", points: 2,
+      reward: flash, effect: { trigger: "success", recipient: "target" } },
+    { id: "glow", tierId: "base", sourceUuid: "Item.glow", budget: "quantity", choices: 1,
+      reward: glow, effect: { trigger: "manual" } }
+  ];
+  const definition = { ...tree, uuid: "Item.spell-tree", system: { ...tree.system, scope: "spell", mode: "mixed", nodes } };
+  const library = equipment("Item.spell-source");
+  library.type = "spell";
+  library.parent = null;
+  const spellFields = { points: 4, auto_points: false, skill_level: 0, mana_cost: "1", mana_maint: "1",
+    consumptionGroups: { casting: { amount: "1" } } };
+  Object.assign(library.system, structuredClone(spellFields), {
+    activationEffects: { success: { original: { effectUuid: "Item.flash", recipient: "self" } } }
+  });
+  let nextId = 0;
+  globalThis.foundry = { utils: { deepClone: structuredClone, randomID: () => `spell${++nextId}` } };
+  globalThis.game = { user: { isGM: true }, gum: { getEffectActions: system => system.actions } };
+  const sources = { [definition.uuid]: definition, "Item.flash": flash, "Item.glow": glow };
+  globalThis.fromUuid = async uuid => sources[uuid];
+  t.after(() => { for (const key of ["foundry", "game", "fromUuid"]) delete globalThis[key]; });
+
+  assert.equal(validateTalentDefinition(tiers, nodes, "spell", "mixed"), null);
+  const modifier = { ...nodes[0], reward: { type: "modifier", name: "Modifier", system: { cost: "+25%", points: 2 } } };
+  assert.equal(validateTalentDefinition(tiers, [modifier], "spell", "mixed"), "UnsupportedSpellReward");
+  assert.equal(await enrollInTalentTree(library, definition.uuid), undefined);
+  assert.equal(await adjustTalentBudget(library, definition.uuid, 2, "points"), "LibraryTraitTree");
+  const item = equipment("Actor.a.Item.spell-copy", library.toObject());
+  item.type = "spell";
+  assert.equal(await adjustTalentBudget(item, definition.uuid, 2, "points"), undefined);
+  assert.equal(await adjustTalentBudget(item, definition.uuid, 1, "quantity"), undefined);
+  const ids = nodes.map(node => node.id);
+  const plan = evaluateTalentDraft(definition.system, talentEnrollments(item)[0], ids);
+  assert.equal(plan.budgets.points.drafted, 2);
+  assert.equal(plan.budgets.quantity.drafted, 1);
+  assert.equal(await purchaseTalents(item, definition.uuid, ids, talentPurchaseSignature("mixed", plan.pending)), undefined);
+  assert.equal(item.system.activationEffects.success.spell1.recipient, "target");
+  assert.equal(item.system.stateEffectGroups.spell2.mode, "manual");
+  for (const [key, original] of Object.entries(spellFields)) assert.deepEqual(item.system[key], original);
+  assert.equal(await revokeTalent(item, definition.uuid, "flash"), undefined);
+  assert.deepEqual(Object.keys(item.system.activationEffects.success), ["original"]);
+  assert.equal(evaluateTalentDraft(definition.system, talentEnrollments(item)[0], []).budgets.points.available, 2);
+});
+
 test("direct effect upgrades use native state groups and damage links, and revocation removes the owned link", async t => {
   const effectItem = { type: "effect", name: "Ward", system: { actions: [{ id: "ht", type: "attribute" }, { id: "pay", type: "resource_change" }] } };
   const effectNodes = [

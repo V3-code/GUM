@@ -2,13 +2,14 @@ import { calculateItemTraitCost } from "./trait-cost.mjs";
 import { calculateAbilityPoints } from "./relative-skill-points.mjs";
 import { prepareEquipmentUpgradeEffect } from "./equipment-upgrade-effect.mjs";
 import { EQUIPMENT_ABILITY_TYPES } from "../services/equipment-ability-service.mjs";
-import { isTraitTalentScope, prepareTraitTalent } from "./trait-talent.mjs";
+import { prepareTraitTalent, usesLinkedTalentEffects } from "./trait-talent.mjs";
 
 export const TALENT_REWARD_TYPES = ["advantage", "skill", "spell", "power"];
 const EQUIPMENT_REWARD_TYPES = ["eqp_modifier", "effect", ...EQUIPMENT_ABILITY_TYPES];
 
 export function talentRewardTypes(scope) {
-  if (isTraitTalentScope(scope)) return ["modifier", "effect"];
+  if (scope === "spell") return ["effect"];
+  if (usesLinkedTalentEffects(scope)) return ["modifier", "effect"];
   return scope === "equipment" ? EQUIPMENT_REWARD_TYPES : TALENT_REWARD_TYPES;
 }
 
@@ -61,7 +62,7 @@ export function prepareTalentReward(node, scope = "actor") {
   if (!talentRewardTypes(scope).includes(node.reward?.type)) return null;
   const reward = structuredClone(node.reward);
   const system = reward.system;
-  if (isTraitTalentScope(scope)) return prepareTraitTalent(node, reward, scope);
+  if (usesLinkedTalentEffects(scope)) return prepareTraitTalent(node, reward, scope);
   if (scope === "equipment") {
     if (reward.type === "effect") {
       const effect = prepareEquipmentUpgradeEffect(node);
@@ -111,7 +112,12 @@ export function talentBudgetModes(mode) {
 }
 
 export function usesItemTalentBudgets(scope) {
-  return scope === "equipment" || isTraitTalentScope(scope);
+  return scope === "equipment" || usesLinkedTalentEffects(scope);
+}
+
+export function unsupportedTalentReward(scope) {
+  return { spell: "UnsupportedSpellReward", power: "UnsupportedTraitReward", trait: "UnsupportedTraitReward",
+    equipment: "UnsupportedEquipmentReward" }[scope] ?? "UnsupportedReward";
 }
 
 export function itemTalentBudget(mode, node) {
@@ -190,14 +196,14 @@ export function validateTalentDefinition(tiers, nodes, scope = "actor", mode = "
     if (!Number.isSafeInteger(tier.threshold) || tier.threshold < (index ? tiers[index - 1].threshold : 0)) return "InvalidThreshold";
   }
   for (const node of nodes) {
-    if (!talentRewardTypes(scope).includes(node.reward?.type)) return isTraitTalentScope(scope) ? "UnsupportedTraitReward"
-      : scope === "equipment" ? "UnsupportedEquipmentReward" : "UnsupportedReward";
+    if (!talentRewardTypes(scope).includes(node.reward?.type)) return unsupportedTalentReward(scope);
     if (!positions.has(node.tierId) || (node.level != null && !Number.isFinite(node.level))) return "InvalidTalent";
     if (usesItemTalentBudgets(scope)) {
       if (scope === "equipment" && node.reward.type === "effect" && !prepareEquipmentUpgradeEffect(node)) return "InvalidUpgradeEffect";
       const prepared = prepareTalentReward(node, scope);
       if (!prepared) {
-        if (isTraitTalentScope(scope)) return "InvalidTraitTalent";
+        if (scope === "spell") return "InvalidSpellTalent";
+        if (usesLinkedTalentEffects(scope)) return "InvalidTraitTalent";
         return EQUIPMENT_ABILITY_TYPES.includes(node.reward.type) ? "InvalidUpgradeAbility" : "InvalidUpgradePrice";
       }
       if (!itemTalentPayment(mode, node, prepared)) {

@@ -3,7 +3,8 @@ import { buildEquipmentModifierAttachment } from "../utils/equipment-modifier-at
 import { buildEquipmentUpgradeEffectAttachment, EQUIPMENT_UPGRADE_DAMAGE_TRIGGER, findEquipmentUpgradeEffect, prepareEquipmentUpgradeEffect } from "../utils/equipment-upgrade-effect.mjs";
 import { isPersistentStateEffectAction } from "../utils/state-effect-groups.mjs";
 import { EQUIPMENT_ABILITY_TYPES, equipmentAbilityOrigin } from "./equipment-ability-service.mjs";
-import { buildTraitTalentEffect, equivalentTraitTalent, isTraitTalentScope, POWER_TALENT_OUTCOMES, TRAIT_TALENT_TYPES, traitTalentCostPreview } from "../utils/trait-talent.mjs";
+import { buildTraitTalentEffect, equivalentTraitTalent, TALENT_ACTIVATION_OUTCOMES, TRAIT_TALENT_TYPES, traitTalentCostPreview,
+  usesLinkedTalentEffects, usesTalentActivationEffects } from "../utils/trait-talent.mjs";
 
 const mutations = new Map();
 const treeType = "talent_tree";
@@ -11,13 +12,13 @@ const treeScope = tree => tree.system?.scope ?? "actor";
 
 export function talentScope(document) {
   if (TRAIT_TALENT_TYPES.includes(document.type)) return "trait";
-  return ["equipment", "power"].includes(document.type) ? document.type : "actor";
+  return ["equipment", "power", "spell"].includes(document.type) ? document.type : "actor";
 }
 
 export function canBuyItemTalents(item) {
   const scope = talentScope(item);
   if (scope === "equipment") return isSingleTalentEquipment(item);
-  return isTraitTalentScope(scope) && item.parent?.documentName === "Actor" && !equipmentAbilityOrigin(item);
+  return usesLinkedTalentEffects(scope) && item.parent?.documentName === "Actor" && !equipmentAbilityOrigin(item);
 }
 
 export function talentEnrollments(document) {
@@ -126,7 +127,7 @@ export const detachLibraryEquipmentTree = detachLibraryItemTree;
 export function adjustTalentBudget(actor, uuid, amount, budget) {
   return mutate(actor, async records => {
     if (!game.user.isGM) return "NoPermission";
-    if (isTraitTalentScope(talentScope(actor)) && !canBuyItemTalents(actor)) return "LibraryTraitTree";
+    if (usesLinkedTalentEffects(talentScope(actor)) && !canBuyItemTalents(actor)) return "LibraryTraitTree";
     if (talentScope(actor) === "equipment" && actor.parent?.documentName !== "Actor") return "LibraryUpgradeTree";
     if (!Number.isSafeInteger(amount) || amount === 0) return "InvalidGrant";
     const record = records.find(entry => entry.uuid === uuid);
@@ -145,7 +146,7 @@ export function adjustTalentBudget(actor, uuid, amount, budget) {
 
 export function findEquivalentTalentItem(actor, node) {
   const scope = talentScope(actor);
-  if (isTraitTalentScope(scope)) {
+  if (usesLinkedTalentEffects(scope)) {
     const prepared = prepareTalentReward(node, scope);
     return prepared && equivalentTraitTalent(actor.system, prepared);
   }
@@ -221,21 +222,23 @@ export function talentPurchaseSignature(mode, pending, traitCost) {
   return JSON.stringify(signature);
 }
 
-async function purchaseTraitTalents(item, tree, records, record, pending, nodes, signature) {
+async function purchaseLinkedTalents(item, tree, records, record, pending, nodes, signature) {
   if (!canBuyItemTalents(item)) return "LibraryTraitTree";
   for (const { effect } of pending.values()) {
     if (!effect) continue;
     const source = await fromUuid(effect.effectUuid).catch(() => null);
     if (source?.type !== "effect") return "MissingUpgradeEffect";
-    if (!POWER_TALENT_OUTCOMES.includes(effect.trigger)
+    if (!TALENT_ACTIVATION_OUTCOMES.includes(effect.trigger)
       && !game.gum.getEffectActions(source.system).some(isPersistentStateEffectAction)) return "UpgradeEffectNeedsPersistentAction";
   }
   let cost;
-  try { cost = traitTalentCostPreview(item, pending); } catch { return "InvalidTraitTalent"; }
+  if (item.type !== "spell") {
+    try { cost = traitTalentCostPreview(item, pending); } catch { return "InvalidTraitTalent"; }
+  }
   if (talentPurchaseSignature(tree.system.mode, pending, cost) !== signature) return "DraftChanged";
   const modifiers = { ...item.system.modifiers };
   const stateEffectGroups = { ...item.system.stateEffectGroups };
-  const activationEffects = Object.fromEntries(POWER_TALENT_OUTCOMES.map(outcome => [outcome, { ...item.system.activationEffects?.[outcome] }]));
+  const activationEffects = Object.fromEntries(TALENT_ACTIVATION_OUTCOMES.map(outcome => [outcome, { ...item.system.activationEffects?.[outcome] }]));
   const changes = {};
   for (const [nodeId, prepared] of pending) {
     if (equivalentTraitTalent({ modifiers, stateEffectGroups, activationEffects, passiveEffects: item.system.passiveEffects }, prepared)) {
@@ -270,7 +273,7 @@ export function purchaseTalents(actor, uuid, ids, signature) {
     const { valid, pending } = evaluateTalentDraft(tree.system, record, ids);
     if (!valid || !pending.size) return "DraftChanged";
     const nodes = new Map(tree.system.nodes.map(node => [node.id, node]));
-    if (isTraitTalentScope(talentScope(actor))) return purchaseTraitTalents(actor, tree, records, record, pending, nodes, signature);
+    if (usesLinkedTalentEffects(talentScope(actor))) return purchaseLinkedTalents(actor, tree, records, record, pending, nodes, signature);
     if (talentPurchaseSignature(tree.system.mode, pending) !== signature) return "DraftChanged";
     if (talentScope(actor) === "equipment") return purchaseEquipmentUpgrades(actor, tree, records, record, pending, nodes);
     const names = new Set();
@@ -330,13 +333,13 @@ export function revokeTalent(actor, uuid, nodeId) {
     const scope = talentScope(actor);
     if (scope !== "actor") {
       if (actor.parent?.documentName !== "Actor") return "LibraryUpgradeTree";
-      if (isTraitTalentScope(scope) && !canBuyItemTalents(actor)) return "LibraryTraitTree";
+      if (usesLinkedTalentEffects(scope) && !canBuyItemTalents(actor)) return "LibraryTraitTree";
       const changes = {};
       const modifiers = scope === "equipment" ? "eqp_modifiers" : "modifiers";
       if (actor.system[modifiers]?.[acquisition.modifierId]) changes[`system.${modifiers}.-=${acquisition.modifierId}`] = null;
       const effect = acquisition.effectLink;
-      const collections = scope === "power"
-        ? ["stateEffectGroups", ...POWER_TALENT_OUTCOMES.map(outcome => `activationEffects.${outcome}`)]
+      const collections = usesTalentActivationEffects(scope)
+        ? ["stateEffectGroups", ...TALENT_ACTIVATION_OUTCOMES.map(outcome => `activationEffects.${outcome}`)]
         : scope === "equipment" ? ["stateEffectGroups", "onDamageEffects"] : ["stateEffectGroups"];
       if (effect && collections.includes(effect.collection)) {
         const links = effect.collection.split(".").reduce((data, key) => data?.[key], actor.system);
