@@ -261,8 +261,9 @@ async function purchaseLinkedTalents(item, tree, records, record, pending, nodes
     if (equivalentTraitTalent({ modifiers, stateEffectGroups, activationEffects, passiveEffects: item.system.passiveEffects }, prepared)) {
       return "EquivalentTraitTalent";
     }
-    const { reward, modifier, effect, payment } = prepared;
+    const { reward, modifier, effect, payment, exclusiveGroup } = prepared;
     const acquisition = { nodeId, name: reward.name, payment, requires: talentPrerequisiteIds(nodes.get(nodeId)) };
+    if (exclusiveGroup) acquisition.exclusiveGroup = exclusiveGroup;
     const id = foundry.utils.randomID();
     if (modifier) {
       modifiers[id] = modifier;
@@ -295,7 +296,7 @@ export function purchaseTalents(actor, uuid, ids, signature) {
     if (talentScope(actor) === "equipment") return purchaseEquipmentUpgrades(actor, tree, records, record, pending, nodes);
     const names = new Set();
     const documents = [];
-    for (const [nodeId, { reward, points }] of pending) {
+    for (const [nodeId, { reward, points, exclusiveGroup }] of pending) {
       const node = nodes.get(nodeId);
       const nameKey = `${reward.type}:${reward.name.trim().toLocaleLowerCase()}`;
       if (names.has(nameKey) || findEquivalentTalentItem(actor, node)) return "EquivalentItem";
@@ -304,7 +305,7 @@ export function purchaseTalents(actor, uuid, ids, signature) {
       const flags = { gum: { talentGrant: { treeUuid: uuid, nodeId } } };
       documents.push({ ...reward, _id, flags });
       record.acquisitions.push({ nodeId, itemId: _id, name: reward.name, points, level: talentRewardLevel(reward) ?? null,
-        requires: talentPrerequisiteIds(node), created: true });
+        requires: talentPrerequisiteIds(node), created: true, ...(exclusiveGroup ? { exclusiveGroup } : {}) });
     }
     try {
       const created = await actor.createEmbeddedDocuments("Item", documents, { keepId: true });
@@ -331,10 +332,12 @@ export function linkTalentItem(actor, uuid, nodeId, itemId) {
     if (record.acquisitions.some(entry => entry.nodeId === nodeId)
       || records.some(entry => entry.acquisitions.some(acquisition => acquisition.itemId === itemId))) return "AlreadyLinked";
     const status = evaluateTalentDraft(tree.system, record, []).status.get(nodeId);
+    if (status.reason === "ExclusiveTalent") return "ExclusiveTalentLink";
     if (status.reason === "NegativeCost" || hasNegativeTalentCost({ reward: item.toObject() })) return "NegativeCost";
     if (status.reason === "NeedsTalent" || status.reason === "NeedsInvestment") return status.reason === "NeedsTalent" ? "InvalidPrerequisite" : "InvalidThreshold";
     record.acquisitions.push({ nodeId, itemId, name: node.reward.name, points: 0, level: talentRewardLevel(item) ?? null,
-      requires: talentPrerequisiteIds(node), waived: true, created: false });
+      requires: talentPrerequisiteIds(node), waived: true, created: false,
+      ...(status.exclusiveGroup ? { exclusiveGroup: status.exclusiveGroup } : {}) });
     await actor.setFlag("gum", "talentTrees", records);
   });
 }

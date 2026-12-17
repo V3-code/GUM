@@ -279,19 +279,20 @@ export function evaluateTalentDraft(tree, enrollment, selectedIds) {
       return { state: "acquired", cost: entry.waived ? 0 : paid.amount, budget: paid.budget, points: entry.waived ? prepared?.points : entry.points,
         level: entry.level, effect: entry.effect, itemPoints: entry.ability ? acquiredAbilityItemPoints(entry) : null,
         replacedBy: confirmedReplacements.get(node.id), replaces: equipment ? entry.replaces : undefined,
-        exclusiveGroup: equipment ? entry.exclusiveGroup : undefined };
+        exclusiveGroup: entry.exclusiveGroup };
     }
-    const price = { cost, budget, points: prepared?.points, itemPoints: prepared?.itemPoints };
+    const group = talentExclusiveGroup(node);
+    const exclusiveGroup = group ? node.exclusiveGroup.trim() : undefined;
+    const price = { cost, budget, points: prepared?.points, itemPoints: prepared?.itemPoints, exclusiveGroup };
     if (pending.has(node.id)) return { state: "selected", ...price };
     if (prepared?.negativeCost) return { state: "blocked", reason: "NegativeCost", ...price };
     if (equipment && itemTalentBudget(mode, node) === "points" && prepared?.points < 0) return { state: "blocked", reason: "NegativeEquipmentPoints", ...price };
     if (equipment && node.replaces && replacedBy.has(node.replaces)) {
       return { state: "blocked", reason: "TalentAlreadyReplaced", conflict: replacedBy.get(node.replaces), ...price };
     }
-    const group = equipment ? talentExclusiveGroup(node) : "";
     if (group) {
       const ancestors = new Set();
-      for (let id = node.replaces; id && !ancestors.has(id); id = chosen.get(id)?.replaces) ancestors.add(id);
+      for (let id = equipment ? node.replaces : null; id && !ancestors.has(id); id = chosen.get(id)?.replaces) ancestors.add(id);
       for (const [id, entry] of chosen) {
         if (!ancestors.has(id) && group === (talentExclusiveGroup(entry) || talentExclusiveGroup(byId.get(id)))) {
           return { state: "blocked", reason: "ExclusiveTalent", conflict: id, ...price };
@@ -321,12 +322,11 @@ export function evaluateTalentDraft(tree, enrollment, selectedIds) {
       if (current.state !== "available") continue;
       const payment = { budget: current.budget, amount: current.cost };
       const replaces = equipment ? node.replaces : undefined;
-      const exclusiveGroup = equipment && talentExclusiveGroup(node) ? node.exclusiveGroup.trim() : "";
-      pending.set(id, weighted ? { ...current.prepared, payment, ...(replaces ? { replaces } : {}), ...(exclusiveGroup ? { exclusiveGroup } : {}) } : current.prepared);
-      if (equipment) {
-        chosen.set(id, { replaces, exclusiveGroup });
-        if (replaces) replacedBy.set(replaces, id);
-      }
+      const { exclusiveGroup } = current;
+      pending.set(id, { ...current.prepared, ...(weighted ? { payment } : {}), ...(replaces ? { replaces } : {}),
+        ...(exclusiveGroup ? { exclusiveGroup } : {}) });
+      chosen.set(id, { replaces, exclusiveGroup });
+      if (replaces) replacedBy.set(replaces, id);
       budgets[current.budget].balance -= current.cost;
       budgets[current.budget].drafted += current.cost;
       investment += mixed ? 1 : current.cost;

@@ -38,6 +38,26 @@ test("a point draft unlocks tiers before confirming while retaining unmet requir
   assert.equal(evaluateTalentDraft(tree, enrollment, ["effort", "presence", "voice"]).valid, true);
 });
 
+test("one exclusive choice per group applies across item tree scopes", () => {
+  const effects = [
+    { id: "first", tierId: "start", sourceUuid: "Item.first", budget: "points", exclusiveGroup: "Path",
+      reward: { name: "First", type: "effect", system: {} } },
+    { id: "second", tierId: "start", sourceUuid: "Item.second", budget: "quantity", exclusiveGroup: " path ",
+      reward: { name: "Second", type: "effect", system: {} } },
+    { id: "independent", tierId: "start", sourceUuid: "Item.independent",
+      reward: { name: "Independent", type: "effect", system: {} } }
+  ];
+  for (const scope of ["trait", "power", "spell"]) {
+    const definition = { ...tree, scope, mode: "mixed", nodes: effects };
+    const draft = evaluateTalentDraft(definition, enrollment, ["second", "first", "independent"]);
+    assert.equal(draft.valid, false);
+    assert.deepEqual([...draft.pending.keys()], ["second", "independent"]);
+    assert.equal(draft.status.get("first").reason, "ExclusiveTalent");
+    assert.equal(draft.status.get("first").conflict, "second");
+    assert.equal(evaluateTalentDraft(definition, enrollment, ["first"]).valid, true);
+  }
+});
+
 test("the native cost uses the configured level and leaves the source immutable", () => {
   const node = talent("command", 0, "veteran");
   Object.assign(node.reward.system, { can_level: true, points_per_level: 3, level: 1 });
@@ -219,4 +239,21 @@ test("shared definitions support independent actors and undo only the purchased 
   assert.equal(learned.system.skill_level, 2);
   assert.equal(learned.system.points, 8);
   assert.equal(evaluateTalentDraft(definition.system, second.records[0], []).balance, 0);
+
+  const primary = { ...talent("primary", 2), exclusiveGroup: "Approach" };
+  const alternate = { ...talent("alternate", 2), exclusiveGroup: " approach " };
+  definition.system = { ...tree, nodes: [primary, alternate] };
+  assert.equal(await adjustTalentBudget(second, definition.uuid, 2), undefined);
+  assert.equal(await linkTalentItem(second, definition.uuid, primary.id, existing.id), undefined);
+  assert.equal(second.records[0].acquisitions.find(entry => entry.nodeId === primary.id).exclusiveGroup, "Approach");
+  definition.system.nodes = [alternate];
+  const blocked = evaluateTalentDraft(definition.system, second.records[0], [alternate.id]);
+  assert.equal(blocked.status.get(alternate.id).reason, "ExclusiveTalent");
+  assert.equal(await purchaseTalents(second, definition.uuid, [alternate.id], talentPurchaseSignature("points", blocked.pending)), "DraftChanged");
+  assert.equal(await revokeTalent(second, definition.uuid, primary.id), undefined);
+  const available = evaluateTalentDraft(definition.system, second.records[0], [alternate.id]);
+  assert.equal(await purchaseTalents(second, definition.uuid, [alternate.id], talentPurchaseSignature("points", available.pending)), undefined);
+  assert.equal(second.records[0].acquisitions.find(entry => entry.nodeId === alternate.id).exclusiveGroup, "approach");
+  definition.system.nodes = [primary, alternate];
+  assert.equal(await linkTalentItem(second, definition.uuid, primary.id, existing.id), "ExclusiveTalentLink");
 });

@@ -88,7 +88,7 @@ export class TalentTreeWindow extends Application {
           const status = plan.status.get(node.id);
           const reason = this.#reason(status, mode, names);
           const level = status.state === "acquired" ? status.level : node.level ?? talentRewardLevel(node.reward);
-          const canLink = !this.itemTree && game.user.isGM && status.state !== "acquired"
+          const canLink = !this.itemTree && game.user.isGM && status.state !== "acquired" && status.reason !== "ExclusiveTalent"
             && this.subject.items.some(item => item.type === node.reward.type && !equipmentAbilityOrigin(item));
           const requested = ids.includes(node.id);
           const points = quantity ? status.points : status.cost;
@@ -99,7 +99,7 @@ export class TalentTreeWindow extends Application {
           const replacement = this.equipment ? status.replaces ?? (status.state !== "acquired" ? node.replaces : null) : null;
           const replacementLabel = replacement && t("TalentReplacesName", { name: names.get(replacement) ?? replacement });
           const group = status.exclusiveGroup ?? node.exclusiveGroup;
-          const exclusiveLabel = this.equipment && typeof group === "string" && group.trim()
+          const exclusiveLabel = typeof group === "string" && group.trim()
             ? t("TalentExclusiveGroupName", { name: group.trim() }) : null;
           const levelLabel = level != null && level !== "" ? `${t("Level")} ${level}` : null;
           const effect = status.state === "acquired" ? status.effect : this.linkedEffects

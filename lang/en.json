@@ -111,6 +111,7 @@
   "GUM.Talents.ExclusiveGroupHint": "Use the same name for alternatives that compete for this choice.",
   "GUM.Talents.TalentExclusiveGroupName": "Exclusive group · {name}",
   "GUM.Talents.ExclusiveTalent": "Exclusive with {name}.",
+  "GUM.Talents.ExclusiveTalentLink": "A talent from this exclusive group has already been acquired.",
   "GUM.Talents.RemoveUpgradeInTree": "Undo this upgrade from the equipment tree.",
   "GUM.Talents.AddUpgradeExample": "Add armor example",
   "TYPES.Item.talent_tree": "Talent Tree",

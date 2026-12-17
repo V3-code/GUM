@@ -316,10 +316,12 @@ test("spell trees purchase native effect links while preserving study points and
   const flash = { type: "effect", name: "Flash", system: { actions: [{ type: "resource_change" }] } };
   const glow = { type: "effect", name: "Glow", system: { actions: [{ type: "attribute" }] } };
   const nodes = [
-    { id: "flash", tierId: "base", sourceUuid: "Item.flash", budget: "points", points: 2,
+    { id: "flash", tierId: "base", sourceUuid: "Item.flash", budget: "points", points: 2, exclusiveGroup: "Cast",
       reward: flash, effect: { trigger: "success", recipient: "target" } },
     { id: "glow", tierId: "base", sourceUuid: "Item.glow", budget: "quantity", choices: 1,
-      reward: glow, effect: { trigger: "manual" } }
+      reward: glow, effect: { trigger: "manual" } },
+    { id: "backlash", tierId: "base", sourceUuid: "Item.flash", budget: "points", points: 2, exclusiveGroup: "cast",
+      reward: flash, effect: { trigger: "failure" } }
   ];
   const definition = { ...tree, uuid: "Item.spell-tree", system: { ...tree.system, scope: "spell", mode: "mixed", nodes } };
   const library = equipment("Item.spell-source");
@@ -346,17 +348,22 @@ test("spell trees purchase native effect links while preserving study points and
   item.type = "spell";
   assert.equal(await adjustTalentBudget(item, definition.uuid, 2, "points"), undefined);
   assert.equal(await adjustTalentBudget(item, definition.uuid, 1, "quantity"), undefined);
-  const ids = nodes.map(node => node.id);
+  const ids = ["flash", "glow"];
   const plan = evaluateTalentDraft(definition.system, talentEnrollments(item)[0], ids);
   assert.equal(plan.budgets.points.drafted, 2);
   assert.equal(plan.budgets.quantity.drafted, 1);
   assert.equal(await purchaseTalents(item, definition.uuid, ids, talentPurchaseSignature("mixed", plan.pending)), undefined);
   assert.equal(item.system.activationEffects.success.spell1.recipient, "target");
   assert.equal(item.system.stateEffectGroups.spell2.mode, "manual");
+  assert.equal(talentEnrollments(item)[0].acquisitions[0].exclusiveGroup, "Cast");
+  definition.system.nodes = nodes.slice(1);
+  assert.equal(evaluateTalentDraft(definition.system, talentEnrollments(item)[0], []).status.get("backlash").reason, "ExclusiveTalent");
   for (const [key, original] of Object.entries(spellFields)) assert.deepEqual(item.system[key], original);
   assert.equal(await revokeTalent(item, definition.uuid, "flash"), undefined);
   assert.deepEqual(Object.keys(item.system.activationEffects.success), ["original"]);
-  assert.equal(evaluateTalentDraft(definition.system, talentEnrollments(item)[0], []).budgets.points.available, 2);
+  const after = evaluateTalentDraft(definition.system, talentEnrollments(item)[0], []);
+  assert.equal(after.budgets.points.available, 2);
+  assert.equal(after.status.get("backlash").state, "available");
 });
 
 test("direct effect upgrades use native state groups and damage links, and revocation removes the owned link", async t => {
