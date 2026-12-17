@@ -22,7 +22,7 @@
       {{else}}<p>{{localize "GUM.Talents.EmptyCatalog"}}</p>{{/each}}
       {{#if gm}}
         {{#if trait}}
-          <button type="button" data-talent-action="create-upgrades"><i class="fas fa-plus" aria-hidden="true"></i> {{localize "GUM.Talents.CreateTraitTree"}}</button>
+          <button type="button" data-talent-action="create-upgrades"><i class="fas fa-plus" aria-hidden="true"></i> {{createTraitTreeLabel}}</button>
         {{else if equipment}}
           <button type="button" data-talent-action="create-upgrades"><i class="fas fa-plus" aria-hidden="true"></i> {{localize "GUM.Talents.CreateUpgradeTree"}}</button>
           <button type="button" data-talent-action="sample" {{#unless canEnroll}}disabled{{/unless}}><i class="fas fa-flag" aria-hidden="true"></i> {{localize "GUM.Talents.AddUpgradeExample"}}</button>

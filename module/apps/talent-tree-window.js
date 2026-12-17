@@ -8,7 +8,7 @@ import { createArmorUpgradeTree, createLeadershipTree } from "../services/talent
 import { drawTalentConnections, layoutTalentTier } from "./talent-tree-graph.mjs";
 import { EQUIPMENT_UPGRADE_DAMAGE_TRIGGER, prepareEquipmentUpgradeEffect } from "../utils/equipment-upgrade-effect.mjs";
 import { EQUIPMENT_ABILITY_TYPES, equipmentAbilityOrigin } from "../services/equipment-ability-service.mjs";
-import { traitTalentCostPreview } from "../utils/trait-talent.mjs";
+import { isTraitTalentScope, traitTalentCostPreview } from "../utils/trait-talent.mjs";
 
 const t = (key, data) => data ? game.i18n.format(`GUM.Talents.${key}`, data) : game.i18n.localize(`GUM.Talents.${key}`);
 const escape = value => foundry.utils.escapeHTML(String(value ?? ""));
@@ -20,7 +20,8 @@ export class TalentTreeWindow extends Application {
     this.subject = subject;
     this.scope = talentScope(subject);
     this.equipment = this.scope === "equipment";
-    this.trait = this.scope === "trait";
+    this.trait = isTraitTalentScope(this.scope);
+    this.power = this.scope === "power";
     this.itemTree = this.scope !== "actor";
     this.subjectUpdateHook = this.itemTree ? "updateItem" : "updateActor";
     this.drafts = new Map();
@@ -38,7 +39,7 @@ export class TalentTreeWindow extends Application {
     });
   }
 
-  get title() { return `${t(this.trait ? "TraitTitle" : this.equipment ? "UpgradeTitle" : "Title")} · ${this.subject.name}`; }
+  get title() { return `${t(this.power ? "PowerTitle" : this.trait ? "TraitTitle" : this.equipment ? "UpgradeTitle" : "Title")} · ${this.subject.name}`; }
 
   async getData() {
     const enrollments = talentEnrollments(this.subject);
@@ -53,6 +54,7 @@ export class TalentTreeWindow extends Application {
     const library = this.itemTree && canConfigureTalentEquipment(this.subject);
     const context = { tabs, unavailable: record && !tree, gm: game.user.isGM, picking: this.picking,
       equipment: this.equipment, trait: this.trait, itemTree: this.itemTree, canBuy, library, canEnroll: canBuy || library,
+      createTraitTreeLabel: this.power ? t("CreatePowerTree") : t("CreateTraitTree"),
       canDetach: library && record && !record.acquisitions.length && !Object.values(record.grants).some(Boolean),
       canEditTree: game.user.isGM && typeof tree?.update === "function" };
     if (this.picking) {
@@ -91,9 +93,8 @@ export class TalentTreeWindow extends Application {
           const stateLabel = t(`State.${status.state}`);
           const levelLabel = level != null && level !== "" ? `${t("Level")} ${level}` : null;
           const effect = status.state === "acquired" ? status.effect : this.trait
-            ? prepareTalentReward(node, "trait")?.effect : node.reward.type === "effect" && prepareEquipmentUpgradeEffect(node);
-          const activationLabel = effect ? [this.trait && node.reward.type === "modifier" ? effect.name : null,
-            t(`UpgradeTrigger.${effect.trigger}`)].filter(Boolean).join(" · ")
+            ? prepareTalentReward(node, this.scope)?.effect : node.reward.type === "effect" && prepareEquipmentUpgradeEffect(node);
+          const activationLabel = effect ? this.#effectActivation(effect, node.reward)
             : this.equipment && EQUIPMENT_ABILITY_TYPES.includes(node.reward.type) ? t("UpgradeTrigger.equipped") : null;
           return { id: node.id, name: node.reward.name, img: node.reward.img, tierId: tier.id,
             state: status.state, requested, canLink, requirements, reason, levelLabel, stateLabel, activationLabel,
@@ -128,7 +129,7 @@ export class TalentTreeWindow extends Application {
     return { ...context, tree, tiers, units, mixed, budgets, canRemoveBudget: budgets.some(({ available }) => available >= 1),
       budgetOptions: Object.fromEntries(budgets.map(({ budget, label }) => [budget, label])), budgetToAdjust: this.budgetToAdjust,
       hasDraft: ids.length > 0, valid: canBuy && plan.valid && plan.pending.size > 0 && (!this.trait || Boolean(traitCost)),
-      traitCostPreview: traitCost ? t("TraitCostPreview", traitCost) : null,
+      traitCostPreview: traitCost ? this.#costDescription(traitCost) : null,
       maxNodes: Math.max(1, ...tiers.map(tier => tier.nodes.length)), relationships,
       feedback: this.feedback || (this.trait && plan.valid && plan.pending.size && !traitCost ? t("InvalidTraitTalent") : ""),
       archived: record.acquisitions.filter(entry => !names.has(entry.nodeId)) };
@@ -136,7 +137,20 @@ export class TalentTreeWindow extends Application {
 
   #traitCost(plan) {
     if (!this.trait || !plan.valid || !plan.pending.size) return null;
-    try { return traitTalentCostPreview(this.subject.system, plan.pending); } catch { return null; }
+    try { return traitTalentCostPreview(this.subject, plan.pending); } catch { return null; }
+  }
+
+  #costDescription(cost) {
+    if (!this.power) return t("TraitCostPreview", cost);
+    const mode = t(`PowerAcquisition.${cost.mode}`);
+    const acquisition = t("PowerAcquisitionPreview", { ...cost, mode });
+    return cost.skillPoints ? `${acquisition} · ${t("PowerTotalPreview", cost)}` : acquisition;
+  }
+
+  #effectActivation(effect, reward) {
+    const recipient = effect.recipient && game.i18n.localize(effect.recipient === "self" ? "GUM.ItemEffects.Self" : "GUM.ItemEffects.Target");
+    return [this.trait && reward.type === "modifier" ? effect.name : null, t(`UpgradeTrigger.${effect.trigger}`), recipient]
+      .filter(Boolean).join(" · ");
   }
 
   #reason(status, mode, names) {
@@ -266,8 +280,8 @@ export class TalentTreeWindow extends Application {
       return;
     }
     if (action === "create-upgrades" && this.itemTree && game.user.isGM) {
-      const tree = await Item.create({ type: "talent_tree", name: t(this.trait ? "NewTraitTree" : "NewUpgradeTree"),
-        system: this.trait ? { scope: "trait", mode: "quantity" } : { scope: "equipment" } });
+      const tree = await Item.create({ type: "talent_tree", name: t(this.power ? "NewPowerTree" : this.trait ? "NewTraitTree" : "NewUpgradeTree"),
+        system: this.trait ? { scope: this.scope, mode: "quantity" } : { scope: "equipment" } });
       tree?.sheet?.render(true);
       return;
     }
@@ -334,8 +348,7 @@ export class TalentTreeWindow extends Application {
         const level = talentRewardLevel(reward);
         const details = [reward.name];
         if (level != null && level !== "") details.push(`${t("Level")} ${level}`);
-        if (effect) details.push([this.trait && reward.type === "modifier" ? effect.name : null,
-          t(`UpgradeTrigger.${effect.trigger}`)].filter(Boolean).join(" · "));
+        if (effect) details.push(this.#effectActivation(effect, reward));
         if (ability) details.push(t("UpgradeTrigger.equipped"));
         if (payment) details.push(this.#upgradePrice(payment.budget, payment.amount));
         else if (points != null) details.push(t("PointBadge", { points }));
@@ -343,7 +356,7 @@ export class TalentTreeWindow extends Application {
       }).join("");
       const review = Object.entries(plan.budgets).map(([budget, { drafted, balance }]) =>
         `<p>${escape(t("ReviewSpend", { amount: drafted, units: this.#units(budget), balance }))}</p>`).join("");
-      const cost = traitCost ? `<p>${escape(t("TraitCostPreview", traitCost))}</p>` : "";
+      const cost = traitCost ? `<p>${escape(this.#costDescription(traitCost))}</p>` : "";
       const confirmed = await Dialog.confirm({ title: t("Review"), content: `${review}${cost}<ul>${items}</ul>`, defaultYes: false });
       if (!confirmed) return;
       const error = await purchaseTalents(this.subject, uuid, drafts, talentPurchaseSignature(tree.system.mode, plan.pending, traitCost ?? undefined));
@@ -381,8 +394,7 @@ export class TalentTreeWindow extends Application {
     }
     if (prepared.effect) {
       const { trigger, attackType, attackMode, minInjury, chance } = prepared.effect;
-      extraTags.push({ label: t("UpgradeActivation"), value: [this.trait && prepared.modifier ? prepared.effect.name : null,
-        t(`UpgradeTrigger.${trigger}`)].filter(Boolean).join(" · ") });
+      extraTags.push({ label: t("UpgradeActivation"), value: this.#effectActivation(prepared.effect, prepared.reward) });
       if (trigger === EQUIPMENT_UPGRADE_DAMAGE_TRIGGER) extraTags.push(
         { label: t("UpgradeAttackScope"), value: [t(`UpgradeAttackType.${attackType}`), attackMode].filter(Boolean).join(" · ") },
         { label: game.i18n.localize("GUM.ItemEffects.Injury"), value: minInjury },

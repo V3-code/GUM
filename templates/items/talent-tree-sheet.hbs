@@ -49,6 +49,11 @@
             <label>{{localize "GUM.Talents.UpgradeActivation"}}
               <select name="effect-trigger-{{id}}" data-upgrade-effect-trigger {{#unless @root.canEdit}}disabled{{/unless}}>{{selectOptions @root.effectTriggers selected=effect.trigger}}</select>
             </label>
+            {{#if activationTrigger}}
+              <label>{{localize "GUM.ItemEffects.Recipient"}}
+                <select name="effect-recipient-{{id}}" {{#unless @root.canEdit}}disabled{{/unless}}>{{selectOptions @root.effectRecipients selected=effect.recipient}}</select>
+              </label>
+            {{/if}}
             {{#if damageTrigger}}
               <label>{{localize "GUM.Talents.UpgradeAttackScope"}}
                 <select name="effect-attack-{{id}}" {{#unless @root.canEdit}}disabled{{/unless}}>{{selectOptions @root.attackTypes selected=effect.attackType}}</select>

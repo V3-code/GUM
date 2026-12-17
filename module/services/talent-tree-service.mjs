@@ -3,7 +3,7 @@ import { buildEquipmentModifierAttachment } from "../utils/equipment-modifier-at
 import { buildEquipmentUpgradeEffectAttachment, EQUIPMENT_UPGRADE_DAMAGE_TRIGGER, findEquipmentUpgradeEffect, prepareEquipmentUpgradeEffect } from "../utils/equipment-upgrade-effect.mjs";
 import { isPersistentStateEffectAction } from "../utils/state-effect-groups.mjs";
 import { EQUIPMENT_ABILITY_TYPES, equipmentAbilityOrigin } from "./equipment-ability-service.mjs";
-import { buildTraitTalentEffect, equivalentTraitTalent, TRAIT_TALENT_TYPES, traitTalentCostPreview } from "../utils/trait-talent.mjs";
+import { buildTraitTalentEffect, equivalentTraitTalent, isTraitTalentScope, POWER_TALENT_OUTCOMES, TRAIT_TALENT_TYPES, traitTalentCostPreview } from "../utils/trait-talent.mjs";
 
 const mutations = new Map();
 const treeType = "talent_tree";
@@ -11,13 +11,13 @@ const treeScope = tree => tree.system?.scope ?? "actor";
 
 export function talentScope(document) {
   if (TRAIT_TALENT_TYPES.includes(document.type)) return "trait";
-  return document.type === "equipment" ? "equipment" : "actor";
+  return ["equipment", "power"].includes(document.type) ? document.type : "actor";
 }
 
 export function canBuyItemTalents(item) {
   const scope = talentScope(item);
   if (scope === "equipment") return isSingleTalentEquipment(item);
-  return scope === "trait" && item.parent?.documentName === "Actor" && !equipmentAbilityOrigin(item);
+  return isTraitTalentScope(scope) && item.parent?.documentName === "Actor" && !equipmentAbilityOrigin(item);
 }
 
 export function talentEnrollments(document) {
@@ -126,7 +126,7 @@ export const detachLibraryEquipmentTree = detachLibraryItemTree;
 export function adjustTalentBudget(actor, uuid, amount, budget) {
   return mutate(actor, async records => {
     if (!game.user.isGM) return "NoPermission";
-    if (talentScope(actor) === "trait" && !canBuyItemTalents(actor)) return "LibraryTraitTree";
+    if (isTraitTalentScope(talentScope(actor)) && !canBuyItemTalents(actor)) return "LibraryTraitTree";
     if (talentScope(actor) === "equipment" && actor.parent?.documentName !== "Actor") return "LibraryUpgradeTree";
     if (!Number.isSafeInteger(amount) || amount === 0) return "InvalidGrant";
     const record = records.find(entry => entry.uuid === uuid);
@@ -144,11 +144,12 @@ export function adjustTalentBudget(actor, uuid, amount, budget) {
 }
 
 export function findEquivalentTalentItem(actor, node) {
-  if (talentScope(actor) === "trait") {
-    const prepared = prepareTalentReward(node, "trait");
+  const scope = talentScope(actor);
+  if (isTraitTalentScope(scope)) {
+    const prepared = prepareTalentReward(node, scope);
     return prepared && equivalentTraitTalent(actor.system, prepared);
   }
-  if (talentScope(actor) === "equipment") {
+  if (scope === "equipment") {
     if (node.reward.type === "effect") return findEquipmentUpgradeEffect(actor, prepareEquipmentUpgradeEffect(node));
     if (EQUIPMENT_ABILITY_TYPES.includes(node.reward.type)) return installedEquipmentAbility(talentEnrollments(actor), node);
     return Object.values(actor.system.eqp_modifiers || {}).find(modifier => equivalentEquipmentModifier(modifier, node));
@@ -226,16 +227,20 @@ async function purchaseTraitTalents(item, tree, records, record, pending, nodes,
     if (!effect) continue;
     const source = await fromUuid(effect.effectUuid).catch(() => null);
     if (source?.type !== "effect") return "MissingUpgradeEffect";
-    if (!game.gum.getEffectActions(source.system).some(isPersistentStateEffectAction)) return "UpgradeEffectNeedsPersistentAction";
+    if (!POWER_TALENT_OUTCOMES.includes(effect.trigger)
+      && !game.gum.getEffectActions(source.system).some(isPersistentStateEffectAction)) return "UpgradeEffectNeedsPersistentAction";
   }
   let cost;
-  try { cost = traitTalentCostPreview(item.system, pending); } catch { return "InvalidTraitTalent"; }
+  try { cost = traitTalentCostPreview(item, pending); } catch { return "InvalidTraitTalent"; }
   if (talentPurchaseSignature(tree.system.mode, pending, cost) !== signature) return "DraftChanged";
   const modifiers = { ...item.system.modifiers };
   const stateEffectGroups = { ...item.system.stateEffectGroups };
+  const activationEffects = Object.fromEntries(POWER_TALENT_OUTCOMES.map(outcome => [outcome, { ...item.system.activationEffects?.[outcome] }]));
   const changes = {};
   for (const [nodeId, prepared] of pending) {
-    if (equivalentTraitTalent({ modifiers, stateEffectGroups, passiveEffects: item.system.passiveEffects }, prepared)) return "EquivalentTraitTalent";
+    if (equivalentTraitTalent({ modifiers, stateEffectGroups, activationEffects, passiveEffects: item.system.passiveEffects }, prepared)) {
+      return "EquivalentTraitTalent";
+    }
     const { reward, modifier, effect, payment } = prepared;
     const acquisition = { nodeId, name: reward.name, payment, requires: talentPrerequisiteIds(nodes.get(nodeId)) };
     const id = foundry.utils.randomID();
@@ -245,9 +250,11 @@ async function purchaseTraitTalents(item, tree, records, record, pending, nodes,
       Object.assign(acquisition, { modifierId: id, level: talentRewardLevel(reward) });
     }
     if (effect) {
-      stateEffectGroups[id] = buildTraitTalentEffect(effect, id);
-      changes[`system.stateEffectGroups.${id}`] = stateEffectGroups[id];
-      Object.assign(acquisition, { effect, effectLink: { collection: "stateEffectGroups", id } });
+      const { collection, data } = buildTraitTalentEffect(effect, id);
+      const links = activationEffects[effect.trigger] ?? stateEffectGroups;
+      links[id] = data;
+      changes[`system.${collection}.${id}`] = data;
+      Object.assign(acquisition, { effect, effectLink: { collection, id } });
     }
     record.acquisitions.push(acquisition);
   }
@@ -263,7 +270,7 @@ export function purchaseTalents(actor, uuid, ids, signature) {
     const { valid, pending } = evaluateTalentDraft(tree.system, record, ids);
     if (!valid || !pending.size) return "DraftChanged";
     const nodes = new Map(tree.system.nodes.map(node => [node.id, node]));
-    if (talentScope(actor) === "trait") return purchaseTraitTalents(actor, tree, records, record, pending, nodes, signature);
+    if (isTraitTalentScope(talentScope(actor))) return purchaseTraitTalents(actor, tree, records, record, pending, nodes, signature);
     if (talentPurchaseSignature(tree.system.mode, pending) !== signature) return "DraftChanged";
     if (talentScope(actor) === "equipment") return purchaseEquipmentUpgrades(actor, tree, records, record, pending, nodes);
     const names = new Set();
@@ -323,13 +330,17 @@ export function revokeTalent(actor, uuid, nodeId) {
     const scope = talentScope(actor);
     if (scope !== "actor") {
       if (actor.parent?.documentName !== "Actor") return "LibraryUpgradeTree";
-      if (scope === "trait" && !canBuyItemTalents(actor)) return "LibraryTraitTree";
+      if (isTraitTalentScope(scope) && !canBuyItemTalents(actor)) return "LibraryTraitTree";
       const changes = {};
-      const modifiers = scope === "trait" ? "modifiers" : "eqp_modifiers";
+      const modifiers = scope === "equipment" ? "eqp_modifiers" : "modifiers";
       if (actor.system[modifiers]?.[acquisition.modifierId]) changes[`system.${modifiers}.-=${acquisition.modifierId}`] = null;
       const effect = acquisition.effectLink;
-      if (effect && ["stateEffectGroups", "onDamageEffects"].includes(effect.collection) && actor.system[effect.collection]?.[effect.id]) {
-        changes[`system.${effect.collection}.-=${effect.id}`] = null;
+      const collections = scope === "power"
+        ? ["stateEffectGroups", ...POWER_TALENT_OUTCOMES.map(outcome => `activationEffects.${outcome}`)]
+        : scope === "equipment" ? ["stateEffectGroups", "onDamageEffects"] : ["stateEffectGroups"];
+      if (effect && collections.includes(effect.collection)) {
+        const links = effect.collection.split(".").reduce((data, key) => data?.[key], actor.system);
+        if (links?.[effect.id]) changes[`system.${effect.collection}.-=${effect.id}`] = null;
       }
       record.acquisitions = record.acquisitions.filter(entry => entry.nodeId !== nodeId);
       saveItemDefinition(record, tree);

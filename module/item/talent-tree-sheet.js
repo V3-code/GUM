@@ -2,11 +2,12 @@ import { itemTalentBudget, hasNegativeTalentCost, prepareTalentReward, talentRew
 import { EQUIPMENT_UPGRADE_ATTACK_TYPES, EQUIPMENT_UPGRADE_DAMAGE_TRIGGER, EQUIPMENT_UPGRADE_EFFECT_TRIGGERS } from "../utils/equipment-upgrade-effect.mjs";
 import { isPersistentStateEffectAction, STATE_EFFECT_MODES } from "../utils/state-effect-groups.mjs";
 import { EQUIPMENT_ABILITY_TYPES } from "../services/equipment-ability-service.mjs";
-import { TRAIT_TALENT_EFFECT_MODES } from "../utils/trait-talent.mjs";
+import { isTraitTalentScope, POWER_TALENT_OUTCOMES, POWER_TALENT_RECIPIENTS, TRAIT_TALENT_EFFECT_MODES } from "../utils/trait-talent.mjs";
 
 const { ItemSheet } = foundry.appv1.sheets;
 const t = key => game.i18n.localize(`GUM.Talents.${key}`);
-const unsupportedReward = scope => t({ trait: "UnsupportedTraitReward", equipment: "UnsupportedEquipmentReward" }[scope] ?? "UnsupportedReward");
+const unsupportedReward = scope => t(isTraitTalentScope(scope) ? "UnsupportedTraitReward"
+  : scope === "equipment" ? "UnsupportedEquipmentReward" : "UnsupportedReward");
 const dragData = event => (foundry.applications.ux.TextEditor.implementation ?? foundry.applications.ux.TextEditor)
   .getDragEventData(event);
 
@@ -30,7 +31,10 @@ export class TalentTreeSheet extends ItemSheet {
     const { name, system } = this.draft;
     const scope = system.scope ?? "actor";
     const equipment = scope === "equipment";
-    const trait = scope === "trait";
+    const trait = isTraitTalentScope(scope);
+    const power = scope === "power";
+    const effectTriggers = power ? [...TRAIT_TALENT_EFFECT_MODES, ...POWER_TALENT_OUTCOMES]
+      : trait ? TRAIT_TALENT_EFFECT_MODES : EQUIPMENT_UPGRADE_EFFECT_TRIGGERS;
     const itemBudgets = usesItemTalentBudgets(scope);
     const mixed = itemBudgets && system.mode === "mixed";
     const names = new Map(system.nodes.map(node => [node.id, node.reward.name]));
@@ -40,11 +44,12 @@ export class TalentTreeSheet extends ItemSheet {
       mixed,
       thresholdLabel: mixed ? t("UpgradeCountThreshold") : t("Threshold"),
       canChangeScope: !system.nodes.length && !this.item.system.nodes?.length,
-      scopes: { actor: t("ActorScope"), equipment: t("EquipmentScope"), trait: t("TraitScope") },
+      scopes: { actor: t("ActorScope"), equipment: t("EquipmentScope"), trait: t("TraitScope"), power: t("PowerScope") },
       modes: { points: t("ModePoints"), quantity: t("ModeQuantity"), ...(itemBudgets ? { mixed: t("ModeMixed") } : {}) },
       nodeBudgets: { points: t("Points"), quantity: t("Quantity") },
-      effectTriggers: Object.fromEntries((trait ? TRAIT_TALENT_EFFECT_MODES : EQUIPMENT_UPGRADE_EFFECT_TRIGGERS)
-        .map(trigger => [trigger, t(`UpgradeTrigger.${trigger}`)])),
+      effectTriggers: Object.fromEntries(effectTriggers.map(trigger => [trigger, t(`UpgradeTrigger.${trigger}`)])),
+      effectRecipients: Object.fromEntries(POWER_TALENT_RECIPIENTS.map(recipient => [recipient,
+        game.i18n.localize(recipient === "self" ? "GUM.ItemEffects.Self" : "GUM.ItemEffects.Target")])),
       attackTypes: Object.fromEntries(EQUIPMENT_UPGRADE_ATTACK_TYPES.map(type => [type, t(`UpgradeAttackType.${type}`)])),
       energySources: { native: t("AbilityEnergyNative"), fp: t("AbilityEnergyFP"), charges: t("AbilityEnergyCharges") },
       tiers: system.tiers.map((tier, index) => ({
@@ -57,13 +62,14 @@ export class TalentTreeSheet extends ItemSheet {
           const relativeLevel = gearAbility && ["spell", "power"].includes(node.reward.type) && !node.reward.system.can_level;
           const energy = { source: "native", cost: 1, ...node.energy };
           const effect = { trigger: trait ? STATE_EFFECT_MODES.PRESENT : STATE_EFFECT_MODES.EQUIPPED,
-            attackType: "all", minInjury: 1, chance: 100, ...node.effect };
+            attackType: "all", minInjury: 1, chance: 100, recipient: "self", ...node.effect };
           return {
             ...node, cost: this.#cost(node), budget, effectPoints: node.points ?? 1, choiceWeight: node.choices ?? 1,
             usesChoices: itemBudgets && budget === "quantity", usesEffectPoints: itemBudgets && isEffect && budget === "points",
             hasAlternatives: alternatives.length > 0,
             showEffectTrigger: isEffect || Boolean(node.linkedEffect), traitModifier: trait && !isEffect,
             effect, damageTrigger: effect.trigger === EQUIPMENT_UPGRADE_DAMAGE_TRIGGER,
+            activationTrigger: power && POWER_TALENT_OUTCOMES.includes(effect.trigger),
             gearAbility, relativeLevel, energy, fixedEnergy: energy.source !== "native",
             usesEnergy: gearAbility && ["spell", "power"].includes(node.reward.type),
             hasLevel: !isEffect && (!["advantage", "disadvantage"].includes(node.reward.type) || node.reward.system.can_level || node.level != null),
@@ -81,7 +87,7 @@ export class TalentTreeSheet extends ItemSheet {
       const { scope } = this.draft.system;
       const prepared = prepareTalentReward(node, scope);
       if (prepared?.negativeCost) return t("NegativeCost");
-      if (scope === "trait") {
+      if (isTraitTalentScope(scope)) {
         if (itemTalentBudget(this.draft.system.mode, node) !== "points" || node.reward.type === "effect") return "";
         return Number.isSafeInteger(prepared?.points) && prepared.points >= 0
           ? game.i18n.format("GUM.Talents.PointBadge", { points: prepared.points }) : t("TraitModifierPointsMissing");
@@ -122,6 +128,8 @@ export class TalentTreeSheet extends ItemSheet {
       const trigger = form.elements[`effect-trigger-${node.id}`]?.value;
       if (trigger) {
         node.effect = { ...node.effect, trigger };
+        const recipient = form.elements[`effect-recipient-${node.id}`]?.value;
+        if (recipient) node.effect.recipient = recipient;
         const attack = form.elements[`effect-attack-${node.id}`];
         if (attack) Object.assign(node.effect, {
           attackType: attack.value, attackMode: form.elements[`effect-mode-${node.id}`].value.trim(),
@@ -198,7 +206,7 @@ export class TalentTreeSheet extends ItemSheet {
       const linkedNodeId = event.currentTarget.dataset.traitEffectDrop;
       if (linkedNodeId) {
         const node = this.draft.system.nodes.find(entry => entry.id === linkedNodeId);
-        if (scope !== "trait" || node?.reward.type !== "modifier" || source?.type !== "effect" || source.parent) {
+        if (!isTraitTalentScope(scope) || node?.reward.type !== "modifier" || source?.type !== "effect" || source.parent) {
           return ui.notifications.warn(t("UnsupportedTraitReward"));
         }
         node.linkedEffect = { uuid: source.uuid, name: source.name, img: source.img };
@@ -230,15 +238,16 @@ export class TalentTreeSheet extends ItemSheet {
     const { name, system } = this.draft;
     const error = validateTalentDefinition(system.tiers, system.nodes, system.scope, system.mode);
     if (error) return ui.notifications.warn(t(error));
-    if (system.nodes.some(node => node.reward.type === "effect" && node.effect?.trigger !== EQUIPMENT_UPGRADE_DAMAGE_TRIGGER
+    const isPowerActivation = node => system.scope === "power" && POWER_TALENT_OUTCOMES.includes(node.effect?.trigger);
+    if (system.nodes.some(node => node.reward.type === "effect" && node.effect?.trigger !== EQUIPMENT_UPGRADE_DAMAGE_TRIGGER && !isPowerActivation(node)
       && !game.gum.getEffectActions(node.reward.system).some(isPersistentStateEffectAction))) {
       return ui.notifications.warn(t("UpgradeEffectNeedsPersistentAction"));
     }
     for (const node of system.nodes) {
-      if (system.scope !== "trait" || !node.linkedEffect) continue;
+      if (!isTraitTalentScope(system.scope) || !node.linkedEffect) continue;
       const source = await fromUuid(node.linkedEffect.uuid).catch(() => null);
       if (source?.type !== "effect") return ui.notifications.warn(t("MissingUpgradeEffect"));
-      if (!game.gum.getEffectActions(source.system).some(isPersistentStateEffectAction)) {
+      if (!isPowerActivation(node) && !game.gum.getEffectActions(source.system).some(isPersistentStateEffectAction)) {
         return ui.notifications.warn(t("UpgradeEffectNeedsPersistentAction"));
       }
     }

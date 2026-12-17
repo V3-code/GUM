@@ -1,7 +1,7 @@
 import { calculateAbilityPoints } from "../utils/relative-skill-points.mjs";
 import { TalentTreeWindow } from "../apps/talent-tree-window.js";
 import { canBuyItemTalents, canConfigureTalentEquipment, equipmentTalentOwnsEffect, equipmentTalentOwnsModifier, talentScope } from "../services/talent-tree-service.mjs";
-import { buildTraitModifierAttachment } from "../utils/trait-talent.mjs";
+import { buildTraitModifierAttachment, isTraitTalentScope } from "../utils/trait-talent.mjs";
 import { buildEquipmentModifierAttachment } from "../utils/equipment-modifier-attachment.mjs";
 import { equipmentAbilityOrigin } from "../services/equipment-ability-service.mjs";
 import { openAttackEditor } from "../apps/attack-editor.js";
@@ -101,8 +101,8 @@ export class GurpsItemSheet extends ItemSheet {
         if (this.item.isOwner && scope !== "actor"
             && (canBuyItemTalents(this.item) || (scope === "equipment" && this.item.parent?.documentName === "Actor") || canConfigureTalentEquipment(this.item))) {
             buttons.unshift({
-                label: game.i18n.localize(scope === "trait" ? "GUM.Talents.TraitTitle" : "GUM.Talents.UpgradeTitle"),
-                class: scope === "trait" ? "gum-open-trait-talents" : "gum-open-equipment-upgrades",
+                label: game.i18n.localize(scope === "power" ? "GUM.Talents.PowerTitle" : scope === "trait" ? "GUM.Talents.TraitTitle" : "GUM.Talents.UpgradeTitle"),
+                class: isTraitTalentScope(scope) ? "gum-open-trait-talents" : "gum-open-equipment-upgrades",
                 icon: "fas fa-sitemap",
                 onclick: () => (this._itemTalentWindow ??= new TalentTreeWindow(this.item)).render(true)
             });
@@ -1426,7 +1426,7 @@ html.find('.delete-modifier').click(async ev => {
             ev.preventDefault(); 
             const modId = $(ev.currentTarget).data('modifier-id'); 
             if (!modId) return; 
-            if (talentScope(this.item) === "trait" && equipmentTalentOwnsModifier(this.item, modId)) {
+            if (isTraitTalentScope(talentScope(this.item)) && equipmentTalentOwnsModifier(this.item, modId)) {
                 return ui.notifications.warn(game.i18n.localize("GUM.Talents.RemoveUpgradeInTree"));
             }
             const confirmed = await Dialog.confirm({ 
@@ -1522,8 +1522,8 @@ html.find('.delete-modifier').click(async ev => {
             if (!listName || !effectId) return; 
             if (talentScope(this.item) !== "actor") {
                 const groupId = /^stateEffectGroups\.([^.]+)\.effects$/.exec(listName)?.[1];
-                const owned = groupId === effectId ? equipmentTalentOwnsEffect(this.item, "stateEffectGroups", groupId)
-                    : listName === "onDamageEffects" && equipmentTalentOwnsEffect(this.item, listName, effectId);
+                const owned = equipmentTalentOwnsEffect(this.item, listName, effectId)
+                    || (groupId === effectId && equipmentTalentOwnsEffect(this.item, "stateEffectGroups", groupId));
                 if (owned) return ui.notifications.warn(game.i18n.localize("GUM.Talents.RemoveUpgradeInTree"));
             }
             const confirmed = await Dialog.confirm({ 

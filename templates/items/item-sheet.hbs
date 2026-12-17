@@ -311,7 +311,7 @@
                     {{!-- Coluna: destinatário --}}
                     <div class="effects-cell effects-recipient">
                     <div class="effects-label">{{localize "GUM.ItemEffects.Recipient"}}</div>
-                    <select name="system.activationEffects.success.{{effect.id}}.recipient">
+                    <select name="system.activationEffects.success.{{effect.id}}.recipient" {{#if effect.traitTalent}}disabled{{/if}}>
                         <option value="self" {{#if (eq effect.recipient 'self')}}selected{{/if}}>{{localize "GUM.ItemEffects.Self"}}</option>
                         <option value="target" {{#if (eq effect.recipient 'target')}}selected{{/if}}>{{localize "GUM.ItemEffects.Target"}}</option>
                     </select>
@@ -321,7 +321,7 @@
                     <div class="effects-cell effects-actions">
                     <span class="effects-controls">
                         <a class="view-original-effect" title="{{localize 'GUM.ItemEffects.ViewOriginal'}}" data-uuid="{{effect.uuid}}"><i class="fas fa-eye"></i></a>
-                        <a class="delete-effect" title="{{localize 'GUM.ItemEffects.RemoveEffect'}}"><i class="fas fa-trash"></i></a>
+                        {{#unless effect.traitTalent}}<a class="delete-effect" title="{{localize 'GUM.ItemEffects.RemoveEffect'}}"><i class="fas fa-trash"></i></a>{{/unless}}
                     </span>
                     </div>
                 </div>
@@ -356,7 +356,7 @@
 
                     <div class="effects-cell effects-recipient">
                     <div class="effects-label">{{localize "GUM.ItemEffects.Recipient"}}</div>
-                    <select name="system.activationEffects.failure.{{effect.id}}.recipient">
+                    <select name="system.activationEffects.failure.{{effect.id}}.recipient" {{#if effect.traitTalent}}disabled{{/if}}>
                         <option value="self" {{#if (eq effect.recipient 'self')}}selected{{/if}}>{{localize "GUM.ItemEffects.Self"}}</option>
                         <option value="target" {{#if (eq effect.recipient 'target')}}selected{{/if}}>{{localize "GUM.ItemEffects.Target"}}</option>
                     </select>
@@ -365,7 +365,7 @@
                     <div class="effects-cell effects-actions">
                     <span class="effects-controls">
                         <a class="view-original-effect" title="{{localize 'GUM.ItemEffects.ViewOriginal'}}" data-uuid="{{effect.uuid}}"><i class="fas fa-eye"></i></a>
-                        <a class="delete-effect" title="{{localize 'GUM.ItemEffects.RemoveEffect'}}"><i class="fas fa-trash"></i></a>
+                        {{#unless effect.traitTalent}}<a class="delete-effect" title="{{localize 'GUM.ItemEffects.RemoveEffect'}}"><i class="fas fa-trash"></i></a>{{/unless}}
                     </span>
                     </div>
                 </div>

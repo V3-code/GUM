@@ -122,8 +122,8 @@ test("trait trees preview the combined signed cost and install and revoke only t
   const ids = ["mitigation", "limitation", "passive"];
   const plan = evaluateTalentDraft(definition.system, talentEnrollments(item)[0], ids);
   assert.equal(plan.drafted, 4);
-  assert.deepEqual(traitTalentCostPreview({ ...item.system, points: 20 }, plan.pending), { before: 20, after: 4 });
-  const preview = traitTalentCostPreview(item.system, plan.pending);
+  assert.deepEqual(traitTalentCostPreview({ type: "advantage", system: { ...item.system, points: 20 } }, plan.pending), { before: 20, after: 4 });
+  const preview = traitTalentCostPreview(item, plan.pending);
   assert.deepEqual(preview, { before: -20, after: -4 });
   const signature = talentPurchaseSignature("quantity", plan.pending, preview);
   item.system.points = -30;
@@ -176,7 +176,7 @@ test("trait trees charge configured points or choices without using the trait's 
   assert.equal(points.pending.get("free").payment.amount, 0);
   assert.equal(points.pending.get("manual").payment.amount, 4);
   const draft = evaluateTalentDraft(definition.system, enroll(), ["limitation"]);
-  const preview = traitTalentCostPreview(item.system, draft.pending);
+  const preview = traitTalentCostPreview(item, draft.pending);
   assert.deepEqual(preview, { before: 20, after: 15 });
   assert.equal(await purchaseTalents(item, definition.uuid, ["limitation"], talentPurchaseSignature("points", draft.pending, preview)), undefined);
   assert.equal(calculateTraitCost(item.system).finalPoints, 15);
@@ -190,7 +190,7 @@ test("trait trees charge configured points or choices without using the trait's 
   assert.equal(mixed.budgets.points.spent, 2);
   assert.equal(mixed.budgets.points.drafted, 0);
   assert.equal(mixed.budgets.quantity.drafted, 3);
-  const mixedPreview = traitTalentCostPreview(item.system, mixed.pending);
+  const mixedPreview = traitTalentCostPreview(item, mixed.pending);
   assert.deepEqual(mixedPreview, { before: 15, after: 15 });
   assert.equal(await purchaseTalents(item, definition.uuid, ["manual"], talentPurchaseSignature("mixed", mixed.pending, mixedPreview)), undefined);
   const prices = evaluateTalentDraft(definition.system, enroll(), []);
@@ -199,6 +199,62 @@ test("trait trees charge configured points or choices without using the trait's 
   assert.equal(await revokeTalent(item, definition.uuid, "limitation"), undefined);
   assert.equal(evaluateTalentDraft(definition.system, enroll(), []).budgets.points.balance, 6);
   assert.equal(calculateTraitCost(item.system).finalPoints, 20);
+});
+
+test("power trees use the native acquisition mode and install and revoke activation links", async t => {
+  const source = { type: "effect", name: "Spark", system: { actions: [{ type: "resource_change" }] } };
+  const nodes = [
+    { id: "surge", tierId: "base", sourceUuid: "Item.surge", budget: "points",
+      reward: { type: "modifier", name: "Surge", system: { cost: "+50%", points: 2 } },
+      linkedEffect: { uuid: "Item.spark", name: "Spark" }, effect: { trigger: "success", recipient: "target" } },
+    { id: "backlash", tierId: "base", sourceUuid: "Item.spark", budget: "quantity",
+      reward: source, effect: { trigger: "failure", recipient: "self" } }
+  ];
+  const definition = { ...tree, uuid: "Item.power-tree", system: { ...tree.system, scope: "power", mode: "mixed", nodes } };
+  const library = equipment("Item.power-source");
+  library.type = "power";
+  library.parent = null;
+  Object.assign(library.system, { points: 20, points_skill: 2, cost_paid: "alternative",
+    alternative_cost_mode: "automatic", alternative_points: 7,
+    activationEffects: { success: { manual: { effectUuid: "Item.spark", recipient: "self" } } } });
+  let nextId = 0;
+  globalThis.foundry = { utils: { deepClone: structuredClone, randomID: () => `power${++nextId}` } };
+  globalThis.game = { user: { isGM: true }, gum: { getEffectActions: system => system.actions } };
+  globalThis.fromUuid = async uuid => uuid === definition.uuid ? definition : uuid === "Item.spark" ? source : null;
+  t.after(() => { for (const key of ["foundry", "game", "fromUuid"]) delete globalThis[key]; });
+
+  assert.equal(validateTalentDefinition(tiers, nodes, "power", "mixed"), null);
+  assert.equal(validateTalentDefinition(tiers, nodes, "trait", "mixed"), "InvalidTraitTalent");
+  assert.equal(await enrollInTalentTree(library, definition.uuid), undefined);
+  const item = equipment("Actor.a.Item.power-copy", library.toObject());
+  item.type = "power";
+  assert.equal(await adjustTalentBudget(item, definition.uuid, 2, "points"), undefined);
+  assert.equal(await adjustTalentBudget(item, definition.uuid, 1, "quantity"), undefined);
+  const ids = nodes.map(node => node.id);
+  const plan = evaluateTalentDraft(definition.system, talentEnrollments(item)[0], ids);
+  assert.equal(plan.budgets.points.drafted, 2);
+  assert.equal(plan.budgets.quantity.drafted, 1);
+  const quote = traitTalentCostPreview(item, plan.pending);
+  assert.deepEqual(quote, { before: 4, after: 6, mode: "automatic", totalBefore: 6, totalAfter: 8, skillPoints: 2 });
+  const signature = talentPurchaseSignature("mixed", plan.pending, quote);
+
+  item.system.alternative_cost_mode = "manual";
+  assert.deepEqual(traitTalentCostPreview(item, plan.pending),
+    { before: 7, after: 7, mode: "manual", totalBefore: 9, totalAfter: 9, skillPoints: 2 });
+  assert.equal(await purchaseTalents(item, definition.uuid, ids, signature), "DraftChanged");
+  item.system.cost_paid = "full";
+  assert.deepEqual(traitTalentCostPreview(item, plan.pending),
+    { before: 20, after: 30, mode: "full", totalBefore: 22, totalAfter: 32, skillPoints: 2 });
+  item.system.cost_paid = "alternative";
+  item.system.alternative_cost_mode = "automatic";
+  assert.equal(await purchaseTalents(item, definition.uuid, ids, signature), undefined);
+  assert.equal(item.system.modifiers.power1.cost, "+50%");
+  assert.equal(item.system.activationEffects.success.power1.recipient, "target");
+  assert.equal(item.system.activationEffects.failure.power2.recipient, "self");
+  assert.equal(await revokeTalent(item, definition.uuid, "surge"), undefined);
+  assert.deepEqual(Object.keys(item.system.activationEffects.success), ["manual"]);
+  assert.deepEqual(Object.keys(item.system.activationEffects.failure), ["power2"]);
+  assert.deepEqual(Object.keys(item.system.modifiers), []);
 });
 
 test("direct effect upgrades use native state groups and damage links, and revocation removes the owned link", async t => {
