@@ -180,13 +180,17 @@ function saveItemDefinition(record, tree) {
 
 async function purchaseEquipmentUpgrades(item, tree, records, record, pending, nodes) {
   if (!isSingleTalentEquipment(item)) return item.parent ? "SingleEquipment" : "LibraryUpgradeTree";
-  const modifiers = Object.values(item.system.eqp_modifiers || {});
+  const originalModifiers = item.system.eqp_modifiers || {};
+  const modifiers = new Map(Object.entries(originalModifiers));
+  const acquisitions = new Map(record.acquisitions.map(entry => [entry.nodeId, entry]));
   const effectLists = { stateEffectGroups: { ...item.system.stateEffectGroups }, onDamageEffects: { ...item.system.onDamageEffects } };
   const changes = {};
-  for (const [nodeId, { reward, points, itemPoints, effect, ability, payment }] of pending) {
+  for (const [nodeId, { reward, points, itemPoints, effect, ability, payment, replaces, exclusiveGroup }] of pending) {
     const node = nodes.get(nodeId);
     const id = foundry.utils.randomID();
     const acquisition = { nodeId, name: reward.name, points, payment, requires: talentPrerequisiteIds(node) };
+    if (exclusiveGroup) acquisition.exclusiveGroup = exclusiveGroup;
+    if (replaces && reward.type !== "eqp_modifier") return "InvalidTalentReplacement";
     if (ability) {
       if (installedEquipmentAbility(records, node)) return "EquivalentEquipmentAbility";
       acquisition.ability = { ...ability, id, sourceUuid: node.sourceUuid, reward };
@@ -204,13 +208,26 @@ async function purchaseEquipmentUpgrades(item, tree, records, record, pending, n
       acquisition.effectLink = { collection, id };
       acquisition.effect = effect;
     } else {
-      if (modifiers.some(modifier => equivalentEquipmentModifier(modifier, node))) return "EquivalentEquipmentModifier";
+      if (replaces) {
+        const priorId = acquisitions.get(replaces)?.modifierId;
+        const previousModifier = modifiers.get(priorId);
+        if (!previousModifier) return "MissingTalentReplacement";
+        modifiers.delete(priorId);
+        Object.assign(acquisition, { replaces, previousModifier: foundry.utils.deepClone(previousModifier) });
+      }
+      if ([...modifiers.values()].some(modifier => equivalentEquipmentModifier(modifier, node))) return "EquivalentEquipmentModifier";
       const modifier = buildEquipmentModifierAttachment(reward, id, node.sourceUuid);
-      modifiers.push(modifier);
-      changes[`system.eqp_modifiers.${id}`] = modifier;
+      modifiers.set(id, modifier);
       Object.assign(acquisition, { modifierId: id, level: reward.system.level });
     }
     record.acquisitions.push(acquisition);
+    acquisitions.set(nodeId, acquisition);
+  }
+  for (const id of Object.keys(originalModifiers)) {
+    if (!modifiers.has(id)) changes[`system.eqp_modifiers.-=${id}`] = null;
+  }
+  for (const [id, modifier] of modifiers) {
+    if (!Object.hasOwn(originalModifiers, id)) changes[`system.eqp_modifiers.${id}`] = modifier;
   }
   saveItemDefinition(record, tree);
   await item.update({ ...changes, "flags.gum.talentTrees": records });
@@ -337,6 +354,15 @@ export function revokeTalent(actor, uuid, nodeId) {
       const changes = {};
       const modifiers = scope === "equipment" ? "eqp_modifiers" : "modifiers";
       if (actor.system[modifiers]?.[acquisition.modifierId]) changes[`system.${modifiers}.-=${acquisition.modifierId}`] = null;
+      if (scope === "equipment" && acquisition.replaces) {
+        const priorId = record.acquisitions.find(entry => entry.nodeId === acquisition.replaces)?.modifierId;
+        const previous = acquisition.previousModifier;
+        if (!priorId || !previous) return "MissingTalentReplacement";
+        const duplicate = Object.entries(actor.system.eqp_modifiers || {}).some(([id, modifier]) => id !== acquisition.modifierId
+          && (id === priorId || equivalentEquipmentModifier(modifier, { sourceUuid: previous.source_uuid, reward: { name: previous.name } })));
+        if (duplicate) return "EquivalentEquipmentModifier";
+        changes[`system.eqp_modifiers.${priorId}`] = previous;
+      }
       const effect = acquisition.effectLink;
       const collections = usesTalentActivationEffects(scope)
         ? ["stateEffectGroups", ...TALENT_ACTIVATION_OUTCOMES.map(outcome => `activationEffects.${outcome}`)]

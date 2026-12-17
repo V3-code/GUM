@@ -28,6 +28,18 @@
           {{#if sourceUuid}}<button class="talent-icon-button" type="button" data-edit-talent="refresh" data-id="{{id}}" title="{{localize 'GUM.Talents.RefreshReward'}}" aria-label="{{localize 'GUM.Talents.RefreshReward'}}"><i class="fas fa-rotate"></i></button>{{/if}}
           <button class="talent-icon-button" type="button" data-edit-talent="remove-node" data-id="{{id}}" title="{{localize 'GUM.Talents.RemoveTalent'}}" aria-label="{{localize 'GUM.Talents.RemoveTalent'}}"><i class="fas fa-trash"></i></button>
         {{/if}}
+        {{#if @root.equipment}}
+          <div class="talent-editor-effect-fields">
+            {{#if equipmentModifier}}
+              <label>{{localize "GUM.Talents.ReplacesTalent"}}
+                <select name="replaces-{{id}}" data-talent-replacement {{#unless @root.canEdit}}disabled{{/unless}}>{{selectOptions replacementOptions selected=replaces blank=(localize 'GUM.Talents.NoTalentReplacement')}}</select>
+              </label>
+            {{/if}}
+            <label>{{localize "GUM.Talents.ExclusiveGroup"}}
+              <input type="text" name="exclusive-{{id}}" value="{{exclusiveGroup}}" title="{{localize 'GUM.Talents.ExclusiveGroupHint'}}" {{#unless @root.canEdit}}disabled{{/unless}}>
+            </label>
+          </div>
+        {{/if}}
         {{#if usesEnergy}}
           <div class="talent-editor-effect-fields">
             <label>{{localize "GUM.Talents.AbilityEnergy"}} <select name="energy-source-{{id}}" data-upgrade-energy-source {{#unless @root.canEdit}}disabled{{/unless}}>{{selectOptions @root.energySources selected=energy.source}}</select></label>

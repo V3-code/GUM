@@ -70,6 +70,61 @@ test("equipment trees price native modifiers independently of their cost factor"
   assert.equal(nodes[0].reward.system.level, 1);
 });
 
+test("equipment modifier talents replace an installed rank and restore it on revocation", async t => {
+  const penetration = { type: "eqp_modifier", name: "Penetration", system: { points: 2, features_data: {
+    divisor: { id: "divisor", type: "attack_property", attack_type: "melee", selector_field: "all",
+      path: "armor_divisor", operation: "add", value: 1, per_level: true }
+  } } };
+  const first = { id: "first", tierId: "base", sourceUuid: "Item.penetration", reward: penetration, level: 1, exclusiveGroup: "Blade" };
+  const second = { ...first, id: "second", tierId: "second", level: 2, replaces: first.id };
+  const third = { ...second, id: "third", level: 3, replaces: second.id };
+  const sibling = { ...second, id: "sibling", level: 4 };
+  const alternative = { ...first, id: "alternative", sourceUuid: "Item.alternative", exclusiveGroup: " blade " };
+  const definition = { ...tree, system: { ...tree.system, nodes: [first, second, third, sibling, alternative], mode: "quantity" } };
+  const item = equipment("Actor.a.Item.ranked-equipment");
+  item.system.melee_attacks = { strike: { mode: "Strike", armor_divisor: 1 } };
+  let nextId = 0;
+  globalThis.foundry = { utils: { deepClone: structuredClone, randomID: () => `rank${++nextId}` } };
+  globalThis.game = { user: { isGM: true } };
+  globalThis.fromUuid = async () => definition;
+  t.after(() => { for (const key of ["foundry", "game", "fromUuid"]) delete globalThis[key]; });
+
+  assert.equal(validateTalentDefinition(tiers, definition.system.nodes, "equipment", "quantity"), null);
+  assert.equal(validateTalentDefinition(tiers, [{ ...first, replaces: second.id }, second], "equipment", "quantity"), "InvalidTalentReplacement");
+  assert.equal(await enrollInTalentTree(item, definition.uuid), undefined);
+  assert.equal(await adjustTalentBudget(item, definition.uuid, 6), undefined);
+  const record = () => talentEnrollments(item)[0];
+  const evaluate = ids => evaluateTalentDraft(definition.system, record(), ids);
+  const buy = ids => purchaseTalents(item, definition.uuid, ids, talentPurchaseSignature("quantity", evaluate(ids).pending));
+  const divisor = () => resolveEquipment(item.system).meleeAttacks.strike.armor_divisor;
+  assert.equal(evaluate([second.id]).status.get(second.id).reason, "NeedsTalent");
+  assert.equal(evaluate([first.id, alternative.id]).valid, false);
+  assert.equal(await buy([first.id, alternative.id]), "DraftChanged");
+  assert.equal(await buy([first.id]), undefined);
+  assert.equal(divisor(), 2);
+  assert.equal(evaluate([]).status.get(alternative.id).reason, "ExclusiveTalent");
+  assert.equal(await buy([second.id]), undefined);
+  assert.equal(divisor(), 3);
+  assert.deepEqual(Object.values(item.system.eqp_modifiers).map(modifier => modifier.level), [2]);
+  assert.equal(evaluate([]).status.get(first.id).replacedBy, second.id);
+  assert.equal(evaluate([]).status.get(sibling.id).reason, "TalentAlreadyReplaced");
+  assert.equal(evaluate([]).available, 4);
+  assert.equal(await revokeTalent(item, definition.uuid, first.id), "DependentTalent");
+  assert.equal(await revokeTalent(item, definition.uuid, second.id), undefined);
+  assert.equal(divisor(), 2);
+  assert.equal(evaluate([]).available, 5);
+
+  assert.equal(await buy([third.id, second.id]), undefined);
+  assert.equal(divisor(), 4);
+  assert.deepEqual(Object.values(item.system.eqp_modifiers).map(modifier => modifier.level), [3]);
+  assert.equal(await revokeTalent(item, definition.uuid, third.id), undefined);
+  assert.equal(divisor(), 3);
+  assert.equal(await revokeTalent(item, definition.uuid, second.id), undefined);
+  assert.equal(await revokeTalent(item, definition.uuid, first.id), undefined);
+  assert.equal(divisor(), 1);
+  assert.equal(evaluate([]).status.get(alternative.id).state, "available");
+});
+
 test("a directory item carries an empty tree to each copy and can detach its own setup", async t => {
   globalThis.foundry = { utils: { deepClone: structuredClone } };
   globalThis.fromUuid = async () => tree;

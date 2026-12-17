@@ -1,4 +1,5 @@
-import { itemTalentBudget, hasNegativeTalentCost, prepareTalentReward, talentRewardTypes, talentPrerequisiteIds, talentPrerequisiteOptions, unsupportedTalentReward, usesItemTalentBudgets, validateTalentDefinition } from "../utils/talent-tree.mjs";
+import { equipmentReplacementOptions, explicitTalentPrerequisiteIds, itemTalentBudget, hasNegativeTalentCost, prepareTalentReward,
+  talentRewardLevel, talentRewardTypes, talentPrerequisiteOptions, unsupportedTalentReward, usesItemTalentBudgets, validateTalentDefinition } from "../utils/talent-tree.mjs";
 import { EQUIPMENT_UPGRADE_ATTACK_TYPES, EQUIPMENT_UPGRADE_DAMAGE_TRIGGER, EQUIPMENT_UPGRADE_EFFECT_TRIGGERS } from "../utils/equipment-upgrade-effect.mjs";
 import { isPersistentStateEffectAction, STATE_EFFECT_MODES } from "../utils/state-effect-groups.mjs";
 import { EQUIPMENT_ABILITY_TYPES } from "../services/equipment-ability-service.mjs";
@@ -55,6 +56,11 @@ export class TalentTreeSheet extends ItemSheet {
         ...tier, number: index + 1,
         nodes: system.nodes.filter(node => node.tierId === tier.id).map(node => {
           const alternatives = talentPrerequisiteOptions(node, system.tiers, system.nodes);
+          const equipmentModifier = equipment && node.reward.type === "eqp_modifier";
+          const replacementOptions = equipmentModifier ? Object.fromEntries(equipmentReplacementOptions(node, system.tiers, system.nodes).map(candidate => [
+            candidate.id, `${candidate.reward.name} · ${t("Level")} ${candidate.level ?? talentRewardLevel(candidate.reward)}`
+          ])) : {};
+          if (node.replaces && !Object.hasOwn(replacementOptions, node.replaces)) replacementOptions[node.replaces] = names.get(node.replaces) ?? node.replaces;
           const isEffect = node.reward.type === "effect";
           const budget = itemTalentBudget(system.mode, node);
           const gearAbility = equipment && EQUIPMENT_ABILITY_TYPES.includes(node.reward.type);
@@ -73,7 +79,8 @@ export class TalentTreeSheet extends ItemSheet {
             usesEnergy: gearAbility && ["spell", "power"].includes(node.reward.type),
             hasLevel: !isEffect && (!["advantage", "disadvantage"].includes(node.reward.type) || node.reward.system.can_level || node.level != null),
             levelLabel: t(relativeLevel || (!equipment && !linkedEffects && node.reward.type !== "advantage" && !node.reward.system.can_level) ? "RelativeLevel" : "Level"),
-            prerequisites: talentPrerequisiteIds(node).map(id => ({ id, name: names.get(id) || id })),
+            equipmentModifier, replacementOptions,
+            prerequisites: explicitTalentPrerequisiteIds(node).map(id => ({ id, name: names.get(id) || id })),
             alternatives: Object.fromEntries(alternatives.map(other => [other.id, other.reward.name]))
           };
         })
@@ -119,6 +126,11 @@ export class TalentTreeSheet extends ItemSheet {
       if (choices !== undefined) node.choices = choices === "" ? 1 : Number(choices);
       const budget = form.elements[`budget-${node.id}`]?.value;
       if (budget) node.budget = budget;
+      const exclusiveGroup = form.elements[`exclusive-${node.id}`]?.value;
+      if (exclusiveGroup !== undefined) node.exclusiveGroup = exclusiveGroup.trim();
+      const replacement = form.elements[`replaces-${node.id}`]?.value;
+      if (replacement) node.replaces = replacement;
+      else if (replacement === "") delete node.replaces;
       const energySource = form.elements[`energy-source-${node.id}`]?.value;
       if (energySource) {
         const cost = form.elements[`energy-cost-${node.id}`]?.value;
@@ -148,7 +160,7 @@ export class TalentTreeSheet extends ItemSheet {
       const node = this.draft.system.nodes.find(entry => entry.id === event.currentTarget.dataset.talentPriceField);
       if (node) html.find(`[data-cost="${node.id}"]`).text(this.#cost(node));
     });
-    html.on("change", ".talent-tier-select, [name=scope], [name=mode], [data-upgrade-budget], [data-upgrade-effect-trigger], [data-upgrade-energy-source]", () => {
+    html.on("change", ".talent-tier-select, [name=scope], [name=mode], [data-upgrade-budget], [data-upgrade-effect-trigger], [data-upgrade-energy-source], [data-talent-replacement]", () => {
       this.#readForm();
       this.render();
     });
@@ -158,7 +170,7 @@ export class TalentTreeSheet extends ItemSheet {
       const { nodes, tiers } = this.draft.system;
       const node = nodes.find(entry => entry.id === dataset.addPrerequisite);
       if (!node || !talentPrerequisiteOptions(node, tiers, nodes).some(entry => entry.id === value)) return;
-      node.requires = [...talentPrerequisiteIds(node), value];
+      node.requires = [...explicitTalentPrerequisiteIds(node), value];
       this.render();
     });
     html.on("click", "[data-edit-talent]", async event => {
@@ -174,10 +186,13 @@ export class TalentTreeSheet extends ItemSheet {
         system.tiers = system.tiers.filter(tier => tier.id !== id);
       } else if (editTalent === "remove-node") {
         system.nodes = system.nodes.filter(node => node.id !== id);
-        for (const node of system.nodes) node.requires = talentPrerequisiteIds(node).filter(required => required !== id);
+        for (const node of system.nodes) {
+          node.requires = explicitTalentPrerequisiteIds(node).filter(required => required !== id);
+          if (node.replaces === id) delete node.replaces;
+        }
       } else if (editTalent === "remove-prerequisite") {
         const node = system.nodes.find(entry => entry.id === id);
-        node.requires = talentPrerequisiteIds(node).filter(required => required !== prerequisite);
+        node.requires = explicitTalentPrerequisiteIds(node).filter(required => required !== prerequisite);
       } else if (editTalent === "refresh") {
         const node = system.nodes.find(entry => entry.id === id);
         const source = await fromUuid(node.sourceUuid).catch(() => null);
@@ -251,7 +266,7 @@ export class TalentTreeSheet extends ItemSheet {
       }
     }
     if (!name) return ui.notifications.warn(t("MissingName"));
-    for (const node of system.nodes) node.requires = talentPrerequisiteIds(node);
+    for (const node of system.nodes) node.requires = explicitTalentPrerequisiteIds(node);
     const update = { name, system };
     if (!this.item.pack && system.selfEnroll) update["ownership.default"] = Math.max(this.item.ownership.default, CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER);
     await this.item.update(update);

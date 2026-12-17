@@ -70,7 +70,7 @@ export class TalentTreeWindow extends Application {
     const ids = this.drafts.get(tree.uuid) || [];
     const plan = evaluateTalentDraft(tree.system, record, ids);
     const traitCost = this.#traitCost(plan);
-    const names = new Map(tree.system.nodes.map(node => [node.id, node.reward.name]));
+    const names = this.#talentNames(tree, record);
     const { mode } = tree.system;
     const quantity = mode === "quantity";
     const mixed = mode === "mixed";
@@ -95,17 +95,23 @@ export class TalentTreeWindow extends Application {
           const price = this.itemTree && status.cost != null ? this.#upgradePrice(status.budget, status.cost, status.state === "acquired")
             : !this.itemTree && points != null ? t("PointBadge", { points }) : null;
           const requirements = talentPrerequisiteIds(node);
-          const stateLabel = t(`State.${status.state}`);
+          const stateLabel = status.replacedBy ? t("TalentReplaced") : t(`State.${status.state}`);
+          const replacement = this.equipment ? status.replaces ?? (status.state !== "acquired" ? node.replaces : null) : null;
+          const replacementLabel = replacement && t("TalentReplacesName", { name: names.get(replacement) ?? replacement });
+          const group = status.exclusiveGroup ?? node.exclusiveGroup;
+          const exclusiveLabel = this.equipment && typeof group === "string" && group.trim()
+            ? t("TalentExclusiveGroupName", { name: group.trim() }) : null;
           const levelLabel = level != null && level !== "" ? `${t("Level")} ${level}` : null;
           const effect = status.state === "acquired" ? status.effect : this.linkedEffects
             ? prepareTalentReward(node, this.scope)?.effect : node.reward.type === "effect" && prepareEquipmentUpgradeEffect(node);
           const activationLabel = effect ? this.#effectActivation(effect, node.reward)
             : this.equipment && EQUIPMENT_ABILITY_TYPES.includes(node.reward.type) ? t("UpgradeTrigger.equipped") : null;
           return { id: node.id, name: node.reward.name, img: node.reward.img, tierId: tier.id,
-            state: status.state, requested, canLink, requirements, reason, levelLabel, stateLabel, activationLabel,
+            state: status.state, requested, canLink, requirements, reason, levelLabel, stateLabel, activationLabel, replacementLabel, exclusiveLabel,
             price, connections: JSON.stringify(connections.get(node.id)),
-            acquired: status.state === "acquired", stateIcon: stateIcons[status.state],
-            tooltip: [node.reward.name, levelLabel, activationLabel,
+            acquired: status.state === "acquired" && !status.replacedBy,
+            stateIcon: status.replacedBy ? "fa-arrow-right-arrow-left" : stateIcons[status.state],
+            tooltip: [node.reward.name, levelLabel, activationLabel, replacementLabel, exclusiveLabel,
               this.itemTree ? price : status.cost == null ? null : `${status.cost} ${units}`, reason || stateLabel,
               !this.itemTree && quantity && points != null ? t("ItemCost", { points }) : null,
               requirements.length && !status.missing ? this.#requires(requirements, names) : null].filter(Boolean).join("\n") };
@@ -137,7 +143,7 @@ export class TalentTreeWindow extends Application {
       traitCostPreview: traitCost ? this.#costDescription(traitCost) : null,
       maxNodes: Math.max(1, ...tiers.map(tier => tier.nodes.length)), relationships,
       feedback: this.feedback || (this.previewsTraitCost && plan.valid && plan.pending.size && !traitCost ? t("InvalidTraitTalent") : ""),
-      archived: record.acquisitions.filter(entry => !names.has(entry.nodeId)) };
+      archived: record.acquisitions.filter(entry => !byId.has(entry.nodeId)) };
   }
 
   #traitCost(plan) {
@@ -159,10 +165,25 @@ export class TalentTreeWindow extends Application {
   }
 
   #reason(status, mode, names) {
+    if (status.replacedBy) return t("TalentReplacedBy", { name: names.get(status.replacedBy) ?? status.replacedBy });
+    if (status.conflict) return t(status.reason, { name: names.get(status.conflict) ?? status.conflict });
     if (status.missing) return this.#requires(status.missing, names);
     if (status.reason === "NeedsInvestment" && mode === "mixed") return t("NeedsUpgrades", { amount: status.amount });
     const budget = status.reason === "NeedsBalance" ? status.budget ?? mode : mode;
     return status.reason ? t(status.reason, { units: this.#units(budget), amount: status.amount }) : "";
+  }
+
+  #talentNames(tree, record) {
+    const names = new Map(record.acquisitions.map(entry => [entry.nodeId, entry.name]));
+    const acquired = new Map(record.acquisitions.map(entry => [entry.nodeId, entry]));
+    for (const node of tree.system.nodes) {
+      const entry = acquired.get(node.id);
+      const name = entry?.name ?? node.reward.name;
+      const level = entry?.level ?? node.level ?? talentRewardLevel(node.reward);
+      names.set(node.id, this.equipment && node.reward.type === "eqp_modifier" && level != null
+        ? `${name} · ${t("Level")} ${level}` : name);
+    }
+    return names;
   }
 
   #requires(ids, names) {
@@ -321,7 +342,9 @@ export class TalentTreeWindow extends Application {
       return;
     }
     if (action === "revoke") {
-      const confirmed = await Dialog.confirm({ title: t("Revoke"), content: `<p>${escape(t(this.linkedEffects ? "RevokeTraitConfirm" : this.equipment ? "RevokeUpgradeConfirm" : "RevokeConfirm"))}</p>`, defaultYes: false });
+      const replacement = this.equipment && record.acquisitions.find(entry => entry.nodeId === id)?.replaces;
+      const message = replacement ? "RevokeReplacementConfirm" : this.linkedEffects ? "RevokeTraitConfirm" : this.equipment ? "RevokeUpgradeConfirm" : "RevokeConfirm";
+      const confirmed = await Dialog.confirm({ title: t("Revoke"), content: `<p>${escape(t(message))}</p>`, defaultYes: false });
       if (confirmed) return revokeTalent(this.subject, uuid, id);
       return;
     }
@@ -339,23 +362,27 @@ export class TalentTreeWindow extends Application {
       } else {
         const node = tree.system.nodes.find(entry => entry.id === id);
         const status = plan.status.get(id);
-        if (status?.state === "available" && !findEquivalentTalentItem(this.subject, node)) this.drafts.set(uuid, [...drafts, id]);
+        if (status?.state === "available" && ((this.equipment && node.replaces) || !findEquivalentTalentItem(this.subject, node))) {
+          this.drafts.set(uuid, [...drafts, id]);
+        }
         else if (status) this.feedback = status.state === "available" ? t(this.linkedEffects ? "EquivalentTraitTalent" : !this.equipment ? "EquivalentItem" : node.reward.type === "effect" ? "EquivalentEquipmentEffect"
           : EQUIPMENT_ABILITY_TYPES.includes(node.reward.type) ? "EquivalentEquipmentAbility" : "EquivalentEquipmentModifier")
           : this.#reason(status, tree.system.mode,
-            new Map(tree.system.nodes.map(entry => [entry.id, entry.reward.name]))) || t(`State.${status.state}`);
+            this.#talentNames(tree, record)) || t(`State.${status.state}`);
       }
       return;
     }
     if (action === "buy" && plan.valid && plan.pending.size) {
       const traitCost = this.#traitCost(plan);
       if (this.previewsTraitCost && !traitCost) return "InvalidTraitTalent";
-      const items = [...plan.pending.values()].map(({ reward, points, effect, ability, payment }) => {
+      const names = this.#talentNames(tree, record);
+      const items = [...plan.pending.values()].map(({ reward, points, effect, ability, payment, replaces }) => {
         const level = talentRewardLevel(reward);
         const details = [reward.name];
         if (level != null && level !== "") details.push(`${t("Level")} ${level}`);
         if (effect) details.push(this.#effectActivation(effect, reward));
         if (ability) details.push(t("UpgradeTrigger.equipped"));
+        if (replaces) details.push(t("TalentReplacesName", { name: names.get(replaces) ?? replaces }));
         if (payment) details.push(this.#upgradePrice(payment.budget, payment.amount));
         else if (points != null) details.push(t("PointBadge", { points }));
         return `<li>${escape(details.join(" · "))}</li>`;

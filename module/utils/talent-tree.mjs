@@ -161,9 +161,18 @@ function acquisitionInvestment(tree, enrollment, entry) {
   return payment.budget === tree.mode ? payment.amount : 0;
 }
 
-export function talentPrerequisiteIds(entry) {
+export function explicitTalentPrerequisiteIds(entry) {
   if (Array.isArray(entry.requires)) return entry.requires;
   return entry.requires ? [entry.requires] : [];
+}
+
+export function talentPrerequisiteIds(entry) {
+  const ids = explicitTalentPrerequisiteIds(entry);
+  return entry.replaces && !ids.includes(entry.replaces) ? [...ids, entry.replaces] : ids;
+}
+
+export function talentExclusiveGroup(entry) {
+  return typeof entry?.exclusiveGroup === "string" ? entry.exclusiveGroup.trim().toLowerCase() : "";
 }
 
 function reachesTalent(startId, targetId, nodesById) {
@@ -188,6 +197,14 @@ export function talentPrerequisiteOptions(node, tiers, nodes) {
     && !selected.has(candidate.id) && !reachesTalent(candidate.id, node.id, nodesById));
 }
 
+export function equipmentReplacementOptions(node, tiers, nodes) {
+  if (node.reward.type !== "eqp_modifier") return [];
+  const positions = new Map(tiers.map((tier, index) => [tier.id, index]));
+  const byId = new Map(nodes.map(candidate => [candidate.id, candidate]));
+  return nodes.filter(candidate => candidate.reward.type === "eqp_modifier"
+    && positions.get(candidate.tierId) <= positions.get(node.tierId) && !reachesTalent(candidate.id, node.id, byId));
+}
+
 export function validateTalentDefinition(tiers, nodes, scope = "actor", mode = "points") {
   if (!(["points", "quantity"].includes(mode) || (usesItemTalentBudgets(scope) && mode === "mixed"))) return "InvalidUpgradeMode";
   const positions = new Map(tiers.map((tier, index) => [tier.id, index]));
@@ -198,6 +215,9 @@ export function validateTalentDefinition(tiers, nodes, scope = "actor", mode = "
   for (const node of nodes) {
     if (!talentRewardTypes(scope).includes(node.reward?.type)) return unsupportedTalentReward(scope);
     if (!positions.has(node.tierId) || (node.level != null && !Number.isFinite(node.level))) return "InvalidTalent";
+    if (node.replaces && (scope !== "equipment" || !equipmentReplacementOptions(node, tiers, nodes).some(candidate => candidate.id === node.replaces))) {
+      return "InvalidTalentReplacement";
+    }
     if (usesItemTalentBudgets(scope)) {
       if (scope === "equipment" && node.reward.type === "effect" && !prepareEquipmentUpgradeEffect(node)) return "InvalidUpgradeEffect";
       const prepared = prepareTalentReward(node, scope);
@@ -231,6 +251,10 @@ export function evaluateTalentDraft(tree, enrollment, selectedIds) {
   const mixed = weighted && mode === "mixed";
   const tierById = new Map(tiers.map(tier => [tier.id, tier]));
   const acquired = new Map((enrollment.acquisitions || []).map(entry => [entry.nodeId, entry]));
+  const byId = new Map(nodes.map(node => [node.id, node]));
+  const chosen = new Map(acquired);
+  const confirmedReplacements = new Map([...acquired.values()].filter(entry => equipment && entry.replaces).map(entry => [entry.replaces, entry.nodeId]));
+  const replacedBy = new Map(confirmedReplacements);
   const budgets = Object.fromEntries(talentBudgetModes(mode).map(budget => {
     const spent = talentBudgetSpent(budget, enrollment, tree);
     const available = (enrollment.grants?.[budget] ?? 0) - spent;
@@ -253,12 +277,27 @@ export function evaluateTalentDraft(tree, enrollment, selectedIds) {
       const entry = acquired.get(node.id);
       const paid = weighted ? itemTalentAcquisitionPayment(entry, enrollment, mode) : { budget: mode, amount: talentUnits(mode, entry) };
       return { state: "acquired", cost: entry.waived ? 0 : paid.amount, budget: paid.budget, points: entry.waived ? prepared?.points : entry.points,
-        level: entry.level, effect: entry.effect, itemPoints: entry.ability ? acquiredAbilityItemPoints(entry) : null };
+        level: entry.level, effect: entry.effect, itemPoints: entry.ability ? acquiredAbilityItemPoints(entry) : null,
+        replacedBy: confirmedReplacements.get(node.id), replaces: equipment ? entry.replaces : undefined,
+        exclusiveGroup: equipment ? entry.exclusiveGroup : undefined };
     }
     const price = { cost, budget, points: prepared?.points, itemPoints: prepared?.itemPoints };
     if (pending.has(node.id)) return { state: "selected", ...price };
     if (prepared?.negativeCost) return { state: "blocked", reason: "NegativeCost", ...price };
     if (equipment && itemTalentBudget(mode, node) === "points" && prepared?.points < 0) return { state: "blocked", reason: "NegativeEquipmentPoints", ...price };
+    if (equipment && node.replaces && replacedBy.has(node.replaces)) {
+      return { state: "blocked", reason: "TalentAlreadyReplaced", conflict: replacedBy.get(node.replaces), ...price };
+    }
+    const group = equipment ? talentExclusiveGroup(node) : "";
+    if (group) {
+      const ancestors = new Set();
+      for (let id = node.replaces; id && !ancestors.has(id); id = chosen.get(id)?.replaces) ancestors.add(id);
+      for (const [id, entry] of chosen) {
+        if (!ancestors.has(id) && group === (talentExclusiveGroup(entry) || talentExclusiveGroup(byId.get(id)))) {
+          return { state: "blocked", reason: "ExclusiveTalent", conflict: id, ...price };
+        }
+      }
+    }
     if (!tier) return { state: "blocked", reason: "InvalidCost", ...price };
     const missing = talentPrerequisiteIds(node).filter(id => !acquired.has(id) && !pending.has(id));
     if (missing.length) {
@@ -272,7 +311,6 @@ export function evaluateTalentDraft(tree, enrollment, selectedIds) {
   }
 
   const requested = [...new Set(selectedIds)].filter(id => !acquired.has(id));
-  const byId = new Map(nodes.map(node => [node.id, node]));
   let previousSize;
   do {
     previousSize = pending.size;
@@ -281,7 +319,14 @@ export function evaluateTalentDraft(tree, enrollment, selectedIds) {
       if (!node) continue;
       const current = getStatus(node);
       if (current.state !== "available") continue;
-      pending.set(id, weighted ? { ...current.prepared, payment: { budget: current.budget, amount: current.cost } } : current.prepared);
+      const payment = { budget: current.budget, amount: current.cost };
+      const replaces = equipment ? node.replaces : undefined;
+      const exclusiveGroup = equipment && talentExclusiveGroup(node) ? node.exclusiveGroup.trim() : "";
+      pending.set(id, weighted ? { ...current.prepared, payment, ...(replaces ? { replaces } : {}), ...(exclusiveGroup ? { exclusiveGroup } : {}) } : current.prepared);
+      if (equipment) {
+        chosen.set(id, { replaces, exclusiveGroup });
+        if (replaces) replacedBy.set(replaces, id);
+      }
       budgets[current.budget].balance -= current.cost;
       budgets[current.budget].drafted += current.cost;
       investment += mixed ? 1 : current.cost;
@@ -302,7 +347,7 @@ export function canRevokeTalent(tree, enrollment, nodeId) {
     if (entry.nodeId !== nodeId) {
       const node = nodes.get(entry.nodeId);
       const threshold = tiers.get(node?.tierId) ?? 0;
-      if (talentPrerequisiteIds(node ?? entry).includes(nodeId) || (invested >= threshold && investedAfter < threshold)) return false;
+      if (entry.replaces === nodeId || talentPrerequisiteIds(node ?? entry).includes(nodeId) || (invested >= threshold && investedAfter < threshold)) return false;
       investedAfter += cost;
     }
     invested += cost;
