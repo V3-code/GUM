@@ -64,6 +64,13 @@ export class ContentSourceConfig extends FormApplication {
         canMoveDown: index < selectedIds.length - 1
       }))
     };
+    if (definition.id === "talentTrees") {
+      this.treeSearch ??= game.settings.get("gum", "talentTreeCatalogScope");
+      purpose.treeSearchOptions = ["all", "configured", "world"].map(value => ({
+        value, selected: this.treeSearch === value,
+        label: game.i18n.localize("GUM.ContentSources.TreeSearch." + value)
+      }));
+    }
     if (definition.id === "characterImport") {
       this.hybridScope ??= normalizeHybridImportScope(game.settings.get("gum", HYBRID_IMPORT_SCOPE_SETTING), {
           legacySearchAll: game.settings.get("gum", "hybridImportSearchAllCompendia") === true
@@ -82,6 +89,9 @@ export class ContentSourceConfig extends FormApplication {
 
   activateListeners(html) {
     super.activateListeners(html);
+    html.find("[name=talentTreeCatalogScope]").on("change", event => {
+      this.treeSearch = event.currentTarget.value;
+    });
     html.find("[data-action='add-source']").on("click", event => this.#addSource(event));
     html.find("[data-action='remove-source']").on("click", event => this.#changeSource(event, "remove"));
     html.find("[data-action='move-source-up']").on("click", event => this.#changeSource(event, "up"));
@@ -125,6 +135,7 @@ export class ContentSourceConfig extends FormApplication {
   #restoreDefaults(event) {
     event.preventDefault();
     const purpose = event.currentTarget.closest("[data-purpose]").dataset.purpose;
+    if (purpose === "talentTrees") this.treeSearch = "all";
     this.selectedByPurpose.set(purpose, [...CONTENT_SOURCE_PURPOSES[purpose].defaults]);
     this.render(false);
   }
@@ -144,6 +155,7 @@ export class ContentSourceConfig extends FormApplication {
       }
       await contentSourceService.setSourceIds(purpose, ids);
     }
+    if (formData.talentTreeCatalogScope) await game.settings.set("gum", "talentTreeCatalogScope", formData.talentTreeCatalogScope);
     ui.notifications.info(game.i18n.localize("GUM.ContentSources.Notifications.Saved"));
   }
 }

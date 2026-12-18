@@ -26,6 +26,7 @@ As novas versões serão detectadas pelo próprio Foundry. Se preferir, você ta
 ## O que o GUM oferece
 
 - **Ficha completa:** atributos, perícias, vantagens, desvantagens, equipamentos, magias, poderes, recursos e cálculos derivados.
+- **Árvores de talentos** para personagens, equipamentos, vantagens, desvantagens, poderes e magias. Veja [como montar e administrar árvores](docs/talent-trees.pt-BR.md).
 - **Ficha resumida opcional para Monstros/NPCs:** ações agrupadas, defesas ativas, RD visual recolhível, recursos e acesso rápido por favoritos. Veja o [guia da ficha resumida](docs/compact-actor-sheet.pt-BR.md).
 - **Integração com o GCS:** importação de personagens, templates e bibliotecas, preservando nomes e siglas de tipos de dano em português ou inglês sem perder sua equivalência mecânica.
 - **Fontes de conteúdo configuráveis:** cada mesa cria seus próprios compêndios e escolhe quais serão usados pelo sistema; os status do token são configurados diretamente nas opções do mundo.

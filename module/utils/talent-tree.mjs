@@ -138,26 +138,34 @@ function itemTalentPayment(mode, node, prepared) {
   return budget === "points" && validAmount && amount >= 0 ? { budget, amount } : null;
 }
 
-export function itemTalentAcquisitionPayment(entry, enrollment, mode) {
+export function talentAcquisitionPayment(entry, enrollment, mode) {
   if (entry.payment) return entry.payment;
-  const original = enrollment.definition?.system?.mode ?? mode;
+  // Older actor records stored points even when a choice was paid. Prefer
+  // the saved mode, then the sole funded currency, then the current mode.
+  const funded = talentBudgetModes("mixed").filter(key => enrollment.grants?.[key] > 0);
+  const original = enrollment.definition?.system?.mode
+    ?? (entry.itemId && funded.length === 1 && !entry.waived ? funded[0] : mode);
   const budget = original === "quantity" ? "quantity" : "points";
-  return { budget, amount: talentUnits(budget, entry) };
+  return { budget, amount: entry.waived ? 0 : talentUnits(budget, entry) };
 }
 
+export const itemTalentAcquisitionPayment = talentAcquisitionPayment;
+
 export function talentBudgetSpent(budget, enrollment, tree = null) {
+  // With a missing source, infer one currency for the whole legacy ledger.
+  // Using the queried budget here counted the same purchase twice.
+  const mode = tree?.mode ?? (enrollment.grants?.quantity && !enrollment.grants?.points ? "quantity" : "points");
   return (enrollment.acquisitions || []).reduce((total, entry) => {
     if (entry.waived) return total;
-    if (!usesItemTalentBudgets(tree?.scope)) return total + talentUnits(budget, entry);
-    const payment = itemTalentAcquisitionPayment(entry, enrollment, tree.mode);
+    const payment = talentAcquisitionPayment(entry, enrollment, mode);
     return total + (payment.budget === budget ? payment.amount : 0);
   }, 0);
 }
 
 function acquisitionInvestment(tree, enrollment, entry) {
-  if (!usesItemTalentBudgets(tree.scope)) return talentUnits(tree.mode, entry);
+  if (entry.waived) return tree.mode === "quantity" ? 1 : 0;
   if (tree.mode === "mixed") return 1;
-  const payment = itemTalentAcquisitionPayment(entry, enrollment, tree.mode);
+  const payment = talentAcquisitionPayment(entry, enrollment, tree.mode);
   return payment.budget === tree.mode ? payment.amount : 0;
 }
 
@@ -205,14 +213,102 @@ export function equipmentReplacementOptions(node, tiers, nodes) {
     && positions.get(candidate.tierId) <= positions.get(node.tierId) && !reachesTalent(candidate.id, node.id, byId));
 }
 
-export function validateTalentDefinition(tiers, nodes, scope = "actor", mode = "points") {
+// Add everything reachable without spending a finite budget. Investment only
+// increases, so a failed pass proves that no purchase order can reach the goal.
+function reachableTalents(steps, excluded, goal) {
+  const reached = new Set();
+  let investment = 0, previous;
+  do {
+    previous = reached.size;
+    for (const step of steps) {
+      if (excluded.has(step.id) || reached.has(step.id) || investment < step.threshold) continue;
+      if (!step.requires.every(id => reached.has(id))) continue;
+      reached.add(step.id);
+      investment += step.value;
+      if (goal === step.id) return reached;
+    }
+  } while (previous !== reached.size);
+  return reached;
+}
+
+function checkTalentPaths(tiers, nodes, scope, mode, report) {
+  const thresholds = new Map(tiers.map(tier => [tier.id, tier.threshold]));
+  const byId = new Map(nodes.map(node => [node.id, node]));
+  const steps = nodes.map(node => {
+    const prepared = prepareTalentReward(node, scope);
+    const value = mode === "mixed" ? 1 : usesItemTalentBudgets(scope)
+      ? itemTalentPayment(mode, node, prepared).amount : mode === "quantity" ? 1 : prepared?.points;
+    return { id: node.id, requires: talentPrerequisiteIds(node), threshold: thresholds.get(node.tierId), value };
+  });
+  if (steps.some(step => !Number.isFinite(step.value))) return "InvalidCost";
+
+  // Successive ranks in one replacement chain can share an exclusive group.
+  // Siblings replacing the same rank can never coexist.
+  const ancestors = new Map();
+  for (const node of nodes) {
+    const chain = new Set();
+    for (let id = node.replaces; id && !chain.has(id); id = byId.get(id)?.replaces) chain.add(id);
+    ancestors.set(node.id, chain);
+  }
+  function conflict(ids) {
+    const groups = new Map(), replacements = new Map();
+    for (const id of ids) {
+      const node = byId.get(id);
+      if (node.replaces) {
+        if (replacements.has(node.replaces)) return [id, replacements.get(node.replaces)];
+        replacements.set(node.replaces, id);
+      }
+      const group = talentExclusiveGroup(node);
+      if (!group) continue;
+      const other = groups.get(group);
+      if (other && !ancestors.get(id).has(other) && !ancestors.get(other).has(id)) return [id, other];
+      if (!other || ancestors.get(id).has(other)) groups.set(group, id);
+    }
+  }
+
+  let attempts = 0;
+  for (const node of nodes) {
+    const required = new Set([node.id]);
+    for (const id of required) for (const dep of talentPrerequisiteIds(byId.get(id))) required.add(dep);
+    if (conflict(required)) {
+      Object.assign(report, { name: node.reward.name, nodeId: node.id });
+      return "ConflictingPath";
+    }
+    if (!thresholds.get(node.tierId)) continue;
+    // Branch only when the optimistic path actually contains a conflict.
+    // Cap the search so an unusually dense tree cannot lock up the editor.
+    const paths = [new Set()];
+    while (paths.length) {
+      if (++attempts > 1024) {
+        report.warning = "UnverifiedPaths";
+        break;
+      }
+      const excluded = paths.pop();
+      const reached = reachableTalents(steps, excluded, node.id);
+      if (!reached.has(node.id)) {
+        if (paths.length) continue;
+        Object.assign(report, { name: node.reward.name, nodeId: node.id });
+        return "UnreachableTier";
+      }
+      const pair = conflict(reached);
+      if (!pair) break;
+      for (const id of pair) if (!required.has(id)) paths.push(new Set([...excluded, id]));
+    }
+  }
+  return null;
+}
+
+export function validateTalentDefinition(tiers, nodes, scope = "actor", mode = "points", report = {}) {
   if (!(["points", "quantity"].includes(mode) || (usesItemTalentBudgets(scope) && mode === "mixed"))) return "InvalidUpgradeMode";
   const positions = new Map(tiers.map((tier, index) => [tier.id, index]));
   const byId = new Map(nodes.map(node => [node.id, node]));
+  if (positions.size !== tiers.length || byId.size !== nodes.length) return "InvalidTalent";
+  if (tiers[0]?.threshold > 0) return "FirstTierLocked";
   for (const [index, tier] of tiers.entries()) {
     if (!Number.isSafeInteger(tier.threshold) || tier.threshold < (index ? tiers[index - 1].threshold : 0)) return "InvalidThreshold";
   }
   for (const node of nodes) {
+    report.nodeId = node.id;
     if (!talentRewardTypes(scope).includes(node.reward?.type)) return unsupportedTalentReward(scope);
     if (!positions.has(node.tierId) || (node.level != null && !Number.isFinite(node.level))) return "InvalidTalent";
     if (node.replaces && (scope !== "equipment" || !equipmentReplacementOptions(node, tiers, nodes).some(candidate => candidate.id === node.replaces))) {
@@ -241,7 +337,8 @@ export function validateTalentDefinition(tiers, nodes, scope = "actor", mode = "
       }
     }
   }
-  return null;
+  delete report.nodeId;
+  return checkTalentPaths(tiers, nodes, scope, mode, report);
 }
 
 export function evaluateTalentDraft(tree, enrollment, selectedIds) {
@@ -275,7 +372,7 @@ export function evaluateTalentDraft(tree, enrollment, selectedIds) {
     const budget = payment?.budget;
     if (acquired.has(node.id)) {
       const entry = acquired.get(node.id);
-      const paid = weighted ? itemTalentAcquisitionPayment(entry, enrollment, mode) : { budget: mode, amount: talentUnits(mode, entry) };
+      const paid = talentAcquisitionPayment(entry, enrollment, mode);
       return { state: "acquired", cost: entry.waived ? 0 : paid.amount, budget: paid.budget, points: entry.waived ? prepared?.points : entry.points,
         level: entry.level, effect: entry.effect, itemPoints: entry.ability ? acquiredAbilityItemPoints(entry) : null,
         replacedBy: confirmedReplacements.get(node.id), replaces: equipment ? entry.replaces : undefined,
@@ -323,7 +420,7 @@ export function evaluateTalentDraft(tree, enrollment, selectedIds) {
       const payment = { budget: current.budget, amount: current.cost };
       const replaces = equipment ? node.replaces : undefined;
       const { exclusiveGroup } = current;
-      pending.set(id, { ...current.prepared, ...(weighted ? { payment } : {}), ...(replaces ? { replaces } : {}),
+      pending.set(id, { ...current.prepared, payment, ...(replaces ? { replaces } : {}),
         ...(exclusiveGroup ? { exclusiveGroup } : {}) });
       chosen.set(id, { replaces, exclusiveGroup });
       if (replaces) replacedBy.set(replaces, id);
@@ -336,21 +433,74 @@ export function evaluateTalentDraft(tree, enrollment, selectedIds) {
   return { pending, status, budgets, ...budgets[mode], valid: requested.length === pending.size };
 }
 
+// Replay a ledger using its paid amounts. For a proposed migration use the
+// new relationships, but never reinterpret the prices or replacement history.
+export function talentLedgerIssues(tree, record, { proposed = false } = {}) {
+  const nodes = new Map((tree?.nodes ?? []).map(node => [node.id, node]));
+  const tiers = new Map((tree?.tiers ?? []).map(tier => [tier.id, tier.threshold]));
+  const entries = new Map(record.acquisitions.map(entry => [entry.nodeId, entry]));
+  const issues = [], groups = new Map(), successors = new Map(), steps = [];
+  const report = (key, entry) => issues.push({ key, entry });
+  const descends = (id, from) => {
+    const seen = new Set();
+    for (let parent = entries.get(id)?.replaces; parent; parent = entries.get(parent)?.replaces) {
+      if (seen.has(parent)) return false;
+      if (parent === from) return true;
+      seen.add(parent);
+    }
+    return false;
+  };
+  for (const [id, entry] of entries) {
+    const node = nodes.get(id);
+    const requires = new Set(proposed ? [] : talentPrerequisiteIds(entry));
+    if (node) for (const dep of talentPrerequisiteIds(node)) requires.add(dep);
+    if (entry.replaces) requires.add(entry.replaces);
+    if ([...requires].some(dep => !entries.has(dep))) report("BrokenDependency", entry);
+    const group = (!proposed && talentExclusiveGroup(entry)) || talentExclusiveGroup(node);
+    if (group) {
+      const peers = groups.get(group) ?? [];
+      if (peers.some(peer => !descends(id, peer) && !descends(peer, id))) report("ExclusiveConflict", entry);
+      peers.push(id);
+      groups.set(group, peers);
+    }
+    const prior = entry.replaces;
+    if ((node?.reward && (node.replaces || null) !== (prior || null))
+      || (prior && (!entries.has(prior) || successors.has(prior) || descends(id, id)))) {
+      report("BrokenReplacement", entry);
+    }
+    if (prior) successors.set(prior, id);
+    if (tree) steps.push({ id, requires: [...requires], threshold: tiers.get(node?.tierId) ?? 0,
+      value: acquisitionInvestment(tree, record, entry) });
+  }
+  // Separate unreachable thresholds from missing prerequisites or cycles.
+  const possible = reachableTalents(steps.map(step => ({ ...step, threshold: 0 })), new Set());
+  const reached = reachableTalents(steps, new Set());
+  const byId = new Map(steps.map(step => [step.id, step]));
+  for (const step of steps) {
+    if (step.threshold > 0 && possible.has(step.id) && !reached.has(step.id)) report("UnfundedTier", entries.get(step.id));
+    if (!possible.has(step.id) && step.requires.every(id => entries.has(id))
+      && step.requires.some(dep => reachesTalent(dep, step.id, byId))) {
+      report("BrokenDependency", entries.get(step.id));
+    }
+  }
+  return issues;
+}
+
 export function canRevokeTalent(tree, enrollment, nodeId) {
-  const acquisitions = enrollment.acquisitions;
   const nodes = new Map(tree.nodes.map(node => [node.id, node]));
   const tiers = new Map(tree.tiers.map(tier => [tier.id, tier.threshold]));
-  let invested = 0;
-  let investedAfter = 0;
-  for (const entry of acquisitions) {
-    const cost = acquisitionInvestment(tree, enrollment, entry);
-    if (entry.nodeId !== nodeId) {
-      const node = nodes.get(entry.nodeId);
-      const threshold = tiers.get(node?.tierId) ?? 0;
-      if (entry.replaces === nodeId || talentPrerequisiteIds(node ?? entry).includes(nodeId) || (invested >= threshold && investedAfter < threshold)) return false;
-      investedAfter += cost;
-    }
-    invested += cost;
-  }
-  return true;
+  const steps = enrollment.acquisitions.map(entry => {
+    const node = nodes.get(entry.nodeId);
+    return {
+      id: entry.nodeId, value: acquisitionInvestment(tree, enrollment, entry),
+      threshold: tiers.get(node?.tierId) ?? 0,
+      requires: [...new Set([...talentPrerequisiteIds(entry), ...talentPrerequisiteIds(node ?? entry)])]
+    };
+  });
+  if (steps.some(step => step.id !== nodeId && step.requires.includes(nodeId))) return false;
+  const after = reachableTalents(steps, new Set([nodeId]));
+  if (after.size === steps.length - 1) return true;
+  // Allow repair of legacy ledgers without stranding any previously valid purchase.
+  const before = reachableTalents(steps, new Set());
+  return steps.every(step => step.id === nodeId || after.has(step.id) || !before.has(step.id));
 }

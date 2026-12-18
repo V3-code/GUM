@@ -1,3 +1,4 @@
+import { equipmentLocation } from "./equipment-location.mjs";
 import { isEffectAvailable } from "./active-effect-flags.mjs";
 
 const CONDITIONAL_NAMES = new Set(["se", "if"]);
@@ -233,7 +234,7 @@ function evaluateCondition(source, context) {
     if (ITEM_EQUIPPED_NAMES.has(call.name)) {
         if (call.args.length !== 1) throw new Error("equipado() requer exatamente um item.");
         return findActorItems(context.actor, call.args[0]).some((item) =>
-            item?.system?.equipped === true || item?.system?.location === "equipped"
+            equipmentLocation(item?.system) === "equipped"
         );
     }
     if (ACTIVE_CONDITION_NAMES.has(call.name)) {

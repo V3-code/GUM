@@ -1,3 +1,4 @@
+import { equipmentLocation } from "../utils/equipment-location.mjs";
 import { buildEquipmentConsumptionUpdate, resolveEquipment } from "../utils/equipment-resolution.mjs";
 
 export const EQUIPMENT_ABILITY_TYPES = ["spell", "power", "advantage", "disadvantage"];
@@ -14,7 +15,7 @@ function grants(equipment) {
 function isEquipped(equipment) {
   const system = equipment?.system;
   return Boolean(system && Number(system.quantity ?? 1) === 1
-    && (system.location ? system.location === "equipped" : system.equipped === true));
+    && equipmentLocation(system) === "equipped");
 }
 
 export function activeEquipmentAbility(item, actor = item?.parent) {

@@ -1,3 +1,6 @@
+import { installTalentDeletionGuard } from "../module/services/talent-deletion.mjs";
+import { equipmentLocation } from "../module/utils/equipment-location.mjs";
+import { resolveTalentEffect, talentEffectFlags } from "../module/services/talent-effect.mjs";
 import { resolveAttackDefense } from "../module/utils/attack-defense.mjs";
 import { calculateItemTraitCost } from "../module/utils/trait-cost.mjs";
 // ================================================================== //
@@ -14,7 +17,8 @@ import { GurpsItemSheet } from "../module/item/gurps-item-sheet.js";
 import { MoneySourceSheet } from "../module/item/money-source-sheet.js";
 import { TemplateItemSheet } from "../module/item/template-item-sheet.js";
 import { TalentTreeSheet } from "../module/item/talent-tree-sheet.js";
-import { hasEquipmentTalentUpgrades } from "../module/services/talent-tree-service.mjs";
+import { registerTalentSocket } from "../module/services/talent-coordinator.mjs";
+import { hasEquipmentTalentUpgrades, isManagedTalentItem } from "../module/services/talent-tree-service.mjs";
 import { activeEquipmentAbility, equipmentAbilityOrigin, hasEquipmentAbility, spendEquipmentAbilityCharge, syncEquipmentAbilities } from "../module/services/equipment-ability-service.mjs";
 import { equipmentOnDamageEffects } from "../module/utils/equipment-upgrade-effect.mjs";
 import { migrateLegacyStatusBindingSource, migrateRetiredBundledSources, registerSystemSettings, retireLegacyStatusBindingSources } from "../module/settings.js";
@@ -155,7 +159,7 @@ async function syncEquipmentModifierGrantedEffects(item) {
                 skipInstantEffects: true,
                 durationOverride: { isPermanent: true, inCombat: false, _uiMode: "permanent" },
                 actionIds,
-                gumFlags: { equipmentGrant: {
+                gumFlags: { ...talentEffectFlags(item, "modifiers", grant.sourceModifierId), equipmentGrant: {
                     domain: grant.domain,
                     originItemId: item.id,
                     attackType: grant.attackType,
@@ -937,7 +941,7 @@ const add_sub_modifiers = {};
             if ((i.type === 'equipment' || i.system.hasOwnProperty('weight'))) {
                 const weight = i.system.effectiveWeight !== undefined ? i.system.effectiveWeight : (i.system.weight || 0);
                 const quantity = i.system.quantity || 1;
-                const loc = i.system.location;
+                const loc = equipmentLocation(i.system);
                 
                 if ((loc === 'equipped' && !ignoreEquipped) || (loc === 'carried' && !ignoreCarried)) {
                     totalWeight += weight * quantity;
@@ -1086,7 +1090,7 @@ this.system.encumbrance.segment_labels = this.system.encumbrance.level_data.map(
 
         for (let i of this.items) { 
             const hasArmorDR = (i.type === 'equipment')
-                && i.system.location === 'equipped'
+                && equipmentLocation(i.system) === 'equipped'
                 && i.system.dr_locations;
             if (hasArmorDR) {
                 const itemDrLocations = i.system.dr_locations || {};
@@ -3153,7 +3157,7 @@ async function applyActivationEffects(item, actor, outcome, activationOptions = 
     const effectsList = item.system.activationEffects[outcome];
     
     for (const effectData of Object.values(effectsList)) {
-        const effectItem = await fromUuid(effectData.effectUuid);
+        const effectItem = await resolveTalentEffect(item, effectData.effectUuid, `activationEffects.${outcome}`, effectData.id);
         if (effectItem) {
             let finalTargets = [];
             if (effectData.recipient === 'self') {
@@ -3171,13 +3175,14 @@ async function applyActivationEffects(item, actor, outcome, activationOptions = 
                  finalTargets = buildActorEffectTargets(actor);
             }
             // Se o efeito tiver barreira de resistência ativada, disparamos o prompt antes de aplicar.
+            const gumFlags = talentEffectFlags(item, `activationEffects.${outcome}`, effectData.id, effectData.effectUuid);
             const requiresResistance = effectItem.system?.resistanceRoll?.isResisted;
             if (requiresResistance) {
                 for (const targetToken of finalTargets) {
-                    await _promptActivationResistance(effectItem, targetToken, actor, item, effectData.id, activationOptions);
+                    await _promptActivationResistance(effectItem, targetToken, actor, item, effectData.id, { ...activationOptions, gumFlags: { ...activationOptions?.gumFlags, ...gumFlags } });
                 }
             } else {
-                await applySingleEffect(effectItem, finalTargets, { actor: actor, origin: item });
+                await applySingleEffect(effectItem, finalTargets, { actor, origin: item, gumFlags });
             }
         }
     }
@@ -3412,6 +3417,7 @@ export async function applyEffectWithResistance(effectItem, targets, context = {
 // ================================================================== //
 Hooks.once('init', async function() {
     installItemCompendiumExportSourceCompatibility();
+    installTalentDeletionGuard();
     console.log("GUM | Fase 'init': Registrando configurações e fichas."); 
     registerContextMenuCompatibilityHooks({ Hooks, generation: game.release?.generation });
     registerHexOccupancyCanvasLayer(CONFIG);
@@ -3678,7 +3684,11 @@ Hooks.once('init', async function() {
             return false;
         }
     });
-    Hooks.on("preDeleteItem", (item, options) => {
+    Hooks.on("preDeleteItem", (item, options = {}) => {
+        if (!options.gumTalentRevocation && isManagedTalentItem(item)) {
+            ui.notifications.warn(game.i18n.localize("GUM.Talents.RevokeInTree"));
+            return false;
+        }
         if (!options.gumEquipmentAbilitySync && activeEquipmentAbility(item)) {
             ui.notifications.warn(game.i18n.localize("GUM.Talents.AbilityBelongsToEquipment"));
             return false;
@@ -4034,6 +4044,7 @@ Hooks.on("renderActorDirectory", (app, html, data) => {
 //  2.1 HOOK DE PRONTO (`ready`)
 // ================================================================== //
 Hooks.once('ready', async function() {
+    registerTalentSocket();
     registerTestRequestSocket();
     registerRollRequestSocket();
     game.socket.on("system.gum", enqueueResistanceSocketResult);

@@ -1,3 +1,4 @@
+import { equipmentLocation } from "./equipment-location.mjs";
 export const STATE_EFFECT_MODES = Object.freeze({
   MANUAL: "manual",
   EQUIPPED: "equipped",
@@ -33,12 +34,13 @@ export function getStateEffectGroups(itemOrSystem) {
 
 export function isStateEffectGroupDesired(group, itemSystem = {}) {
   const normalized = normalizeStateEffectGroup(group?.id, group);
-  const equipped = itemSystem.equipped === true || itemSystem.location === "equipped";
-  const carried = equipped || itemSystem.location === "carried" || (itemSystem.stored !== true && !itemSystem.location);
+  const location = equipmentLocation(itemSystem);
+  const equipped = location === "equipped";
+  const carried = equipped || location === "carried";
   switch (normalized.mode) {
     case STATE_EFFECT_MODES.PRESENT: return true;
     case STATE_EFFECT_MODES.EQUIPPED: return equipped;
-    case STATE_EFFECT_MODES.CARRIED: return carried && itemSystem.stored !== true;
+    case STATE_EFFECT_MODES.CARRIED: return carried;
     case STATE_EFFECT_MODES.EQUIPPED_MANUAL: return equipped && normalized.active;
     default: return normalized.active;
   }

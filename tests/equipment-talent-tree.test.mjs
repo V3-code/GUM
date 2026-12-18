@@ -1,3 +1,4 @@
+import { syncTalentDefinition, talentVersionState, talentReview as versionReview } from "../module/services/talent-tree-service.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { collectActiveEquipmentGrantedEffects, hasEquipmentGrantRelevantChange } from "../module/utils/equipment-granted-effects.mjs";
@@ -10,7 +11,7 @@ import { normalizeMagicConsumptionGroups } from "../module/utils/magic-consumpti
 import { traitTalentCostPreview } from "../module/utils/trait-talent.mjs";
 import { calculateTraitCost } from "../module/utils/trait-cost.mjs";
 import {
-  adjustTalentBudget, detachLibraryEquipmentTree, enrollInTalentTree, equipmentTalentOwnsEffect, equipmentTalentOwnsModifier, getEnrolledTalentTree, purchaseTalents, revokeTalent,
+  evaluateSubjectTalents, adjustTalentBudget, detachLibraryEquipmentTree, enrollInTalentTree, equipmentTalentOwnsEffect, equipmentTalentOwnsModifier, getEnrolledTalentTree, purchaseTalents, revokeTalent,
   talentEnrollments, talentPurchaseSignature
 } from "../module/services/talent-tree-service.mjs";
 
@@ -240,6 +241,12 @@ test("trait trees charge configured points or choices without using the trait's 
 
   definition.system.mode = "mixed";
   limitation.reward.system.points = 9;
+  assert.equal(await adjustTalentBudget(item, definition.uuid, 3, "quantity"), "InvalidGrant");
+  const state = await talentVersionState(item, enroll());
+  assert.equal(state.tree.system.mode, "points");
+  assert.equal(await syncTalentDefinition(item, definition.uuid, versionReview(state.tree, enroll()), state.target), undefined);
+  assert.equal(enroll().definitionVersion, 2);
+  assert.equal(enroll().acquisitions[0].definitionVersion, 1);
   assert.equal(await adjustTalentBudget(item, definition.uuid, 3, "quantity"), undefined);
   const mixed = evaluateTalentDraft(definition.system, enroll(), ["manual"]);
   assert.equal(mixed.budgets.points.spent, 2);
@@ -355,6 +362,15 @@ test("spell trees purchase native effect links while preserving study points and
   assert.equal(await purchaseTalents(item, definition.uuid, ids, talentPurchaseSignature("mixed", plan.pending)), undefined);
   assert.equal(item.system.activationEffects.success.spell1.recipient, "target");
   assert.equal(item.system.stateEffectGroups.spell2.mode, "manual");
+  const { resolveTalentEffect } = await import("../module/services/talent-effect.mjs");
+  assert.equal(await resolveTalentEffect(item, "Item.flash", "activationEffects.success", "spell1"), flash);
+  delete sources["Item.flash"];
+  delete sources["Item.glow"];
+  const restored = await resolveTalentEffect(item, "Item.flash", "activationEffects.success", "spell1");
+  assert.deepEqual(restored.system, flash.system);
+  assert.deepEqual((await resolveTalentEffect(item, "Item.glow", "stateEffectGroups", "spell2")).system, glow.system);
+  assert.equal(await resolveTalentEffect(item, "Item.flash", "activationEffects.failure", "spell1"), null);
+  assert.equal(await resolveTalentEffect(item, "Item.flash", "activationEffects.success", "other"), null);
   assert.equal(talentEnrollments(item)[0].acquisitions[0].exclusiveGroup, "Cast");
   definition.system.nodes = nodes.slice(1);
   assert.equal(evaluateTalentDraft(definition.system, talentEnrollments(item)[0], []).status.get("backlash").reason, "ExclusiveTalent");
@@ -428,6 +444,11 @@ test("direct effect upgrades use native state groups and damage links, and revoc
   armor.system.location = "equipped";
   await syncItemStateEffects(armor);
   assert.equal(actor.effects.length, 2);
+  const effects = armor.system.stateEffectGroups[ward.id].effects;
+  effects.manual = { effectUuid: "Item.extra" };
+  assert.equal(await revokeTalent(armor, definition.uuid, "ward"), "BrokenAttachment");
+  assert.equal(armor.system.stateEffectGroups[ward.id].effects.manual.effectUuid, "Item.extra");
+  delete effects.manual;
   assert.equal(await revokeTalent(armor, definition.uuid, "ward"), undefined);
   await syncItemStateEffects(armor);
   assert.deepEqual(actor.effects.map(effect => effect.flags.gum.stateEffectGroupId), [toggle.id]);
@@ -608,4 +629,109 @@ test("weighted choices and native points open mixed tiers by number acquired and
   assert.equal(historic.budgets.points.spent, 5);
   assert.equal(historic.budgets.quantity.available, 3);
   assert.equal(historic.status.get("reinforcement").budget, "points");
+});
+
+test("charge purchases check effective capacity, including an empty battery in the same draft", async t => {
+  const battery = { ...nodes[0], id: "battery", level: 1, reward: { type: "eqp_modifier", name: "Battery",
+    system: { points: 1, features_data: { supply: { id: "supply", type: "equipment_property", path: "max_uses",
+      reserveType: "spell", operation: "set", value: 3 } } } } };
+  const spell = { id: "light", sourceUuid: "Item.light", tierId: "base", energy: { source: "charges", cost: 2 },
+    reward: { type: "spell", name: "Light", system: { points: 2 } } };
+  const definition = { ...tree, system: { ...tree.system, nodes: [battery,spell] } };
+  const record = { uuid: tree.uuid, grants: { points: 10 }, acquisitions: [] };
+  const item = equipment("Item.charges", { records: [record], system: { quantity: 1, eqp_modifiers: {} } });
+  let serial = 0;
+  globalThis.game = { user: { isGM: true } };
+  globalThis.fromUuid = async () => definition;
+  globalThis.foundry = { utils: { deepClone: structuredClone, randomID: () => "id" + (++serial) } };
+  t.after(() => { for (const key of ["foundry","game","fromUuid"]) delete globalThis[key]; });
+  const plan = ids => evaluateSubjectTalents(item,definition.system,talentEnrollments(item)[0],ids);
+  const buy = ids => purchaseTalents(item,tree.uuid,ids,talentPurchaseSignature("points",plan(ids).pending));
+  assert.equal(plan([]).status.get("light").reason, "EquipmentNeedsCharges");
+  assert.equal(await buy(["light"]), "EquipmentNeedsCharges");
+  Object.assign(item.system, { uses_mode: "charges", max_uses: 1, current_uses: 1 });
+  assert.equal(await buy(["light"]), "EquipmentChargeCapacity");
+  assert.equal(plan([]).spent, 0);
+  Object.assign(item.system, { uses_mode: "quantity", current_uses: 3 });
+  assert.equal(plan(["battery"]).status.get("light").state, "available");
+  assert.equal(await buy(["battery","light"]), undefined);
+  assert.equal(resolveEquipment(item.system).uses.remaining, 0);
+  assert.equal(await revokeTalent(item,tree.uuid,"battery"), "ChargeCapacityInUse");
+  assert.equal(await revokeTalent(item,tree.uuid,"light"), undefined);
+  const update = item.update;
+  item.update = async () => {};
+  assert.equal(await revokeTalent(item,tree.uuid,"battery"), "TalentRemovalFailed");
+  // Simulate a hook allowing only the flag write, then only the modifier deletion.
+  const key = talentEnrollments(item)[0].acquisitions[0].modifierId;
+  for (const field of ["flags.gum.talentTrees", "system.eqp_modifiers.-=" + key]) {
+    item.update = async function(changes) {
+      this.update = update;
+      await this.update({ [field]: changes[field] });
+    };
+    assert.equal(await revokeTalent(item,tree.uuid,"battery"), "TalentRemovalFailed");
+    assert.ok(item.system.eqp_modifiers[key]);
+    assert.equal(plan([]).spent, 1);
+  }
+  item.update = update;
+  assert.equal(await revokeTalent(item,tree.uuid,"battery"), undefined);
+});
+
+test("a replaced modifier remains reserved across trees but permits further ranks", async t => {
+  const rank = (id,sourceUuid,replaces) => ({ ...nodes[0], id, sourceUuid, replaces });
+  const first = rank("I","Item.a"), second = rank("II","Item.b","I"), third = rank("III","Item.a","II");
+  const duplicate = rank("duplicate","Item.a");
+  const definition = { ...tree, system: { ...tree.system, nodes: [first,second,third,duplicate] } };
+  const other = { ...tree, uuid: "Item.other", system: { ...tree.system, nodes: [duplicate] } };
+  const records = [definition,other].map(d => ({ uuid: d.uuid, grants: { points: 15 }, acquisitions: [] }));
+  const item = equipment("Item.blade", { records, system: { quantity: 1, eqp_modifiers: {} } });
+  let serial = 0;
+  globalThis.game = { user: { isGM: true } };
+  globalThis.fromUuid = async uuid => uuid === other.uuid ? other : definition;
+  globalThis.foundry = { utils: { deepClone: structuredClone, randomID: () => "id" + (++serial) } };
+  t.after(() => { for (const key of ["foundry","game","fromUuid"]) delete globalThis[key]; });
+  const buy = (ids,i = 0) => {
+    const d = [definition,other][i];
+    const draft = evaluateTalentDraft(d.system,talentEnrollments(item)[i],ids);
+    return purchaseTalents(item,d.uuid,ids,talentPurchaseSignature("points",draft.pending));
+  };
+  assert.equal(await buy(["I","II","duplicate"]), "ReservedTalentModifier");
+  assert.equal(await buy(["I","II","III"]), undefined);
+  assert.equal(await revokeTalent(item,tree.uuid,"III"), undefined);
+  assert.equal(await buy(["duplicate"]), "ReservedTalentModifier");
+  assert.equal(await buy(["duplicate"],1), "ReservedTalentModifier");
+  assert.equal(await revokeTalent(item,tree.uuid,"II"), undefined);
+  assert.deepEqual(Object.values(item.system.eqp_modifiers).map(m => m.source_uuid), ["Item.a"]);
+});
+
+test("refused budget changes and mismatched origins never count as successful upgrades", async t => {
+  const definition = structuredClone(tree);
+  definition.system.nodes[1].replaces = "reinforcement";
+  globalThis.game = { user: { isGM: true } };
+  globalThis.fromUuid = async () => definition;
+  let serial = 0;
+  globalThis.foundry = { utils: { deepClone: structuredClone, randomID: () => "id" + (++serial) } };
+  t.after(() => { for (const key of ["foundry","game","fromUuid"]) delete globalThis[key]; });
+  const item = equipment("Item.armor");
+  await enrollInTalentTree(item, tree.uuid);
+  await adjustTalentBudget(item, tree.uuid, 6);
+  item.setFlag = async () => {};
+  assert.equal(await adjustTalentBudget(item, tree.uuid, 2), "TalentWriteFailed");
+  assert.equal(talentEnrollments(item)[0].grants.points, 6);
+  const buy = id => {
+    const draft = evaluateTalentDraft(definition.system, talentEnrollments(item)[0], [id]);
+    return purchaseTalents(item, tree.uuid, [id], talentPurchaseSignature("points", draft.pending));
+  };
+  assert.equal(await buy("reinforcement"), undefined);
+  const modifier = item.system.eqp_modifiers.id1;
+  modifier.talentGrant.treeUuid = "Item.other";
+  const before = item.toObject();
+  assert.equal(await buy("lining"), "TalentOriginMismatch");
+  assert.equal(await revokeTalent(item, tree.uuid, "reinforcement"), "TalentOriginMismatch");
+  assert.deepEqual(item.toObject(), before);
+  delete modifier.talentGrant;
+  const records = item.getFlag();
+  records.push({ uuid: "other", acquisitions: [{ nodeId: "extra", modifierId: "id1" }] });
+  assert.equal(await revokeTalent(item, tree.uuid, "reinforcement"), "InvalidLedger");
+  records.pop();
+  assert.equal(await revokeTalent(item, tree.uuid, "reinforcement"), undefined);
 });

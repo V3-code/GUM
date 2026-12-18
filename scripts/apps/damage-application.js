@@ -1,3 +1,4 @@
+import { resolveTalentEffect, talentEffectFlags } from "../../module/services/talent-effect.mjs";
 import { applyContingentCondition, applyCurrentRollPrivacy, evaluateNumericFormula } from "../main.js";
 import { applySingleEffect } from "../effects-engine.js";
 import { getBodyProfile, getBodyProfileLocationKeys, localizeBodyLocationLabel } from "../../module/config/body-profiles.js";
@@ -79,7 +80,8 @@ async _resolveOnDamageEffects() {
 
             let effectItem = null;
             if (effectUuid) {
-                effectItem = await fromUuid(effectUuid).catch(() => null);
+                const owner = this.attackerActor?.items?.get?.(this.damageData.sourceItemId || this.damageData.itemId);
+                effectItem = await resolveTalentEffect(owner, effectUuid, "onDamageEffects", data.id ?? id);
             }
 
             const activationChance = (data.activationChance === undefined || data.activationChance === null || data.activationChance === "")
@@ -1415,7 +1417,9 @@ async _onNpcResistanceRoll(effectId) {
                 }
 
                 if (effectTargets.length > 0) {
-                    await applySingleEffect(effect.item, effectTargets, { actor: this.attackerActor, origin: effect.item, actionIds: resistanceActionIds });
+                    const owner = this.attackerActor?.items?.get?.(this.damageData.sourceItemId || this.damageData.itemId);
+                    const gumFlags = talentEffectFlags(owner, "onDamageEffects", effect.id, effect.effectUuid);
+                    await applySingleEffect(effect.item, effectTargets, { actor: this.attackerActor, origin: effect.item, actionIds: resistanceActionIds, gumFlags });
                     appliedEffectNames.push(effect.item.name);
                     state.applied = true;
                     this.pendingResistanceEffects.delete(effect.id);

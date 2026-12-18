@@ -1,3 +1,4 @@
+import { resolveTalentEffect, talentEffectFlags } from "./talent-effect.mjs";
 import {
   buildExclusiveGroupUpdates,
   getStateEffectGroups,
@@ -38,7 +39,7 @@ async function deleteEffects(actor, effects) {
   if (ids.length) await actor.deleteEmbeddedDocuments("ActiveEffect", ids);
 }
 
-async function resolveGroupLinks(group) {
+async function resolveGroupLinks(item, group) {
   const links = [];
   const errors = [];
   for (const [linkId, link] of Object.entries(group.effects || {})) {
@@ -47,7 +48,7 @@ async function resolveGroupLinks(group) {
       errors.push(`O vínculo ${linkId} não possui UUID.`);
       continue;
     }
-    const effectItem = await fromUuid(uuid).catch(() => null);
+    const effectItem = await resolveTalentEffect(item, uuid, "stateEffectGroups", group.id);
     if (!effectItem) {
       errors.push(`O efeito vinculado ${uuid} não foi encontrado.`);
       continue;
@@ -72,6 +73,7 @@ async function applyLinkActions(item, group, activationId, link, options = {}) {
     source: "stateItem",
     stackingDomain: "managed",
     originItemId: item.id,
+    gumFlags: talentEffectFlags(item, "stateEffectGroups", group.id, link.effectItem.uuid),
     stateEffectGroupId: group.id,
     stateEffectLinkId: link.linkId,
     stateEffectActivationId: activationId,
@@ -167,7 +169,7 @@ async function performItemStateEffectSync(item, { assumeInactive = false, forceA
       continue;
     }
 
-    const resolved = await resolveGroupLinks(group);
+    const resolved = await resolveGroupLinks(item, group);
     if (resolved.errors.length) {
       await deleteEffects(actor, stateEffects(actor, item.id, group.id));
       await item.update(forcedDeletionUpdates(

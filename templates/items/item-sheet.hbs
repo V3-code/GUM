@@ -304,7 +304,7 @@
                     <div class="effects-cell effects-identity">
                     <img src="{{effect.img}}" class="effects-icon" />
                     <div class="effects-text">
-                        <div class="effects-name">{{effect.name}}</div>
+                        <div class="effects-name">{{#with (lookup @root.attachmentOrigins.success effect.id)}}<i class="fas fa-sitemap gum-talent-icon" title="{{this}}" aria-label="{{this}}"></i> {{/with}}{{effect.name}}</div>
                     </div>
                     </div>
 
@@ -350,7 +350,7 @@
                     <div class="effects-cell effects-identity">
                     <img src="{{effect.img}}" class="effects-icon" />
                     <div class="effects-text">
-                        <div class="effects-name">{{effect.name}}</div>
+                        <div class="effects-name">{{#with (lookup @root.attachmentOrigins.failure effect.id)}}<i class="fas fa-sitemap gum-talent-icon" title="{{this}}" aria-label="{{this}}"></i> {{/with}}{{effect.name}}</div>
                     </div>
                     </div>
 
@@ -393,7 +393,7 @@
                     <div class="effects-cell effects-identity">
                     <img src="{{effect.img}}" class="effects-icon" />
                     <div class="effects-text">
-                        <div class="effects-name">{{effect.name}}</div>
+                        <div class="effects-name">{{#with (lookup @root.attachmentOrigins.onDamageEffects effect.id)}}<i class="fas fa-sitemap gum-talent-icon" title="{{this}}" aria-label="{{this}}"></i> {{/with}}{{effect.name}}</div>
                         {{#if effect.upgradeAttackLabel}}<small>{{effect.upgradeAttackLabel}}</small>{{/if}}
                     </div>
                     </div>
@@ -491,7 +491,7 @@
                     {{#each group.effects as |effect|}}
                     <li class="effects-line-item" data-list-name="stateEffectGroups.{{group.id}}.effects" data-effect-id="{{effect.id}}">
                         <div class="effects-line effects-line-passive">
-                            <div class="effects-cell effects-identity"><img src="{{effect.img}}" class="effects-icon" /><div class="effects-name">{{effect.name}}</div></div>
+                            <div class="effects-cell effects-identity"><img src="{{effect.img}}" class="effects-icon" /><div class="effects-name">{{#with (lookup @root.attachmentOrigins.stateEffectGroups group.id)}}<i class="fas fa-sitemap gum-talent-icon" title="{{this}}" aria-label="{{this}}"></i> {{/with}}{{effect.name}}</div></div>
                             <div class="effects-cell effects-actions"><span class="effects-controls"><a class="view-original-effect" data-uuid="{{effect.uuid}}" title="{{localize 'GUM.ItemEffects.ViewOriginal'}}"><i class="fas fa-eye"></i></a>{{#unless group.treeManaged}}<a class="delete-effect" title="{{localize 'GUM.ItemEffects.RemoveEffect'}}"><i class="fas fa-trash"></i></a>{{/unless}}</span></div>
                         </div>
                     </li>
@@ -690,6 +690,7 @@
         melee_weapon="Arma C.C." ranged_weapon="Arma L.D."
         equipment="Equipamento" skill="Perícia"
         advantage="Vantagem" disadvantage="Desvantagem" modifier="Modificador" eqp_modifier="Mod. Equip." gm_modifier="GM MOD") item.type}}{{/if}}</span>
+      {{#if talentOrigin}}<span class="gum-talent-origin" title="{{talentOrigin}}"><i class="fas fa-sitemap" aria-hidden="true"></i> {{talentOrigin}}</span>{{/if}}
     </div>
     <span class="header-divider" aria-hidden="true"></span>
   </div>
@@ -2783,7 +2784,7 @@
                   {{/if}}
 
                   <div class="eqpmod-text">
-                    <div class="eqpmod-name">{{modifier.name}}</div>
+                    <div class="eqpmod-name">{{#with (lookup @root.attachmentOrigins.modifiers modifier.id)}}<i class="fas fa-sitemap gum-talent-icon" title="{{this}}" aria-label="{{this}}"></i> {{/with}}{{modifier.name}}</div>
                         {{!-- Subline discreta: efeito aplicado --}}
                         {{#if modifier.applied_effect}}
                             <div class="eqpmod-subline">{{modifier.applied_effect}}</div>
@@ -2863,7 +2864,7 @@
               {{/if}}
 
               <div class="eqpmod-text">
-                <div class="eqpmod-name">{{mod.name}}{{#if (eq mod.source_type "effect")}} <span class="eqpmod-subline">{{localize "GUM.Equipment.Modifiers.Effect"}}</span>{{/if}}</div>
+                <div class="eqpmod-name">{{#with (lookup @root.attachmentOrigins.modifiers mod.id)}}<i class="fas fa-sitemap gum-talent-icon" title="{{this}}" aria-label="{{this}}"></i> {{/with}}{{mod.name}}{{#if (eq mod.source_type "effect")}} <span class="eqpmod-subline">{{localize "GUM.Equipment.Modifiers.Effect"}}</span>{{/if}}</div>
                 <div class="eqpmod-subline">{{localize "GUM.EquipmentModifier.Fields.Level"}} <input type="number" min="0" step="1" name="system.eqp_modifiers.{{mod.id}}.level" value="{{mod.level}}" style="width: 52px;"/></div>
               </div>
             </div>

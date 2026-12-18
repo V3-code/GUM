@@ -17,6 +17,14 @@ export const CONTENT_SOURCE_PURPOSES = Object.freeze({
     documentName: "Item",
     itemTypes: Object.freeze(["modifier"])
   }),
+  talentTrees: Object.freeze({
+    id: "talentTrees",
+    label: "GUM.ContentSources.Purposes.TalentTrees.Name",
+    description: "GUM.ContentSources.Purposes.TalentTrees.Description",
+    defaults: Object.freeze([]),
+    documentName: "Item",
+    itemTypes: Object.freeze(["advantage", "disadvantage", "skill", "spell", "power", "effect", "modifier", "eqp_modifier"])
+  }),
   templates: Object.freeze({
     id: "templates",
     label: "GUM.ContentSources.Purposes.Templates.Name",

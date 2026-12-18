@@ -155,6 +155,14 @@ export const registerSystemSettings = function() {
         restricted: true
     });
 
+    game.settings.register("gum", "talentTreeCatalogScope", {
+        name: "GUM.ContentSources.TreeSearch.Label",
+        scope: "world",
+        config: false,
+        type: String,
+        default: "all"
+    });
+
     game.settings.register("gum", CONTENT_SOURCE_SETTING, {
         name: "GUM.ContentSources.Title",
         hint: "Configuração interna das bibliotecas utilizadas pelas funções do sistema.",

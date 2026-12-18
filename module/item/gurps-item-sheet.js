@@ -1,6 +1,6 @@
 import { calculateAbilityPoints } from "../utils/relative-skill-points.mjs";
 import { TalentTreeWindow } from "../apps/talent-tree-window.js";
-import { canBuyItemTalents, canConfigureTalentEquipment, equipmentTalentOwnsEffect, equipmentTalentOwnsModifier, talentScope } from "../services/talent-tree-service.mjs";
+import { canBuyItemTalents, canConfigureTalentEquipment, equipmentTalentOwnsEffect, equipmentTalentOwnsModifier, talentAttachmentLabels, talentOriginLabels, talentScope } from "../services/talent-tree-service.mjs";
 import { buildTraitModifierAttachment, usesLinkedTalentEffects } from "../utils/trait-talent.mjs";
 import { buildEquipmentModifierAttachment } from "../utils/equipment-modifier-attachment.mjs";
 import { equipmentAbilityOrigin } from "../services/equipment-ability-service.mjs";
@@ -266,6 +266,8 @@ _promptMultipleReferences(parsedList) {
     async getData(options) { 
         // Recupera os dados básicos 
         const context = await super.getData(options); 
+        context.attachmentOrigins = talentAttachmentLabels(this.item);
+        context.talentOrigin = talentOriginLabels(this.item.parent)[this.item.id];
         const itemData = context.item;  
  
         // Garante acesso fácil ao system e flags 

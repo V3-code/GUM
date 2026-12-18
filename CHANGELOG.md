@@ -4,6 +4,17 @@ Todas as mudanças relevantes deste projeto serão documentadas neste arquivo.
 
 O formato segue uma adaptação de [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e usa [SemVer](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+### Added
+
+- Árvores de talentos para personagens, equipamentos, vantagens, desvantagens, poderes e magias, com editor, simulação, busca por fontes e administração pelo mestre.
+- Orçamentos de pontos e escolhas, pré-requisitos, grupos exclusivos, substituição de modificadores de equipamento e indicação da origem das aquisições.
+
+### Fixed
+
+- Verificação de origem antes de remover ou substituir melhorias, proteção contra salvamento de rascunhos desatualizados e conferência das gravações das árvores.
+
 ## [1.6.35-beta] - 2026-12-03
 
 ### Added

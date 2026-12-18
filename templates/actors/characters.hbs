@@ -584,7 +584,7 @@
                   <div class="characteristic-card-content">
                   <div class="card-info">
                     <div class="card-main">
-                      <span class="item-name"><a class="item-quick-view" title="{{localize 'GUM.Characteristics.ViewDetails'}}">{{this.name}}{{#if this.system.specialization}} ({{this.system.specialization}}){{/if}}{{#if this.system.level}} {{this.system.level}}{{/if}}</a></span>
+                      <span class="item-name"><a class="item-quick-view" title="{{localize 'GUM.Characteristics.ViewDetails'}}">{{#with (lookup @root.talentOrigins this.id)}}<i class="fas fa-sitemap gum-talent-icon" title="{{this}}" aria-label="{{this}}"></i> {{/with}}{{this.name}}{{#if this.system.specialization}} ({{this.system.specialization}}){{/if}}{{#if this.system.level}} {{this.system.level}}{{/if}}</a></span>
                       {{#if this.system.characteristics}}<span class="characteristic-notes">{{this.system.characteristics}}</span>{{/if}}
                     </div>
                     <div class="card-details">
@@ -694,7 +694,7 @@
 
                             {{!-- Nome (Visualização Rápida) --}}
                             <h4 class="item-quick-view" title="{{localize 'GUM.Skills.ViewDetails'}}">
-                                {{this.name}}{{#if this.system.specialization}} ({{this.system.specialization}}){{/if}}
+                                {{#with (lookup @root.talentOrigins this._id)}}<i class="fas fa-sitemap gum-talent-icon" title="{{this}}" aria-label="{{this}}"></i> {{/with}}{{this.name}}{{#if this.system.specialization}} ({{this.system.specialization}}){{/if}}
                             </h4>
 
                             {{!-- Linha secundária compacta --}}
@@ -860,7 +860,7 @@
                   <img class="magic-card__icon" src="{{this.img}}" alt="{{this.name}}">
 
                   <div class="magic-card__identity">
-                    <h4 class="magic-card__name item-quick-view" title="{{this.name}} — {{localize 'GUM.Spells.View'}}">{{this.name}}</h4>
+                    <h4 class="magic-card__name item-quick-view" title="{{this.name}} — {{localize 'GUM.Spells.View'}}">{{#with (lookup @root.talentOrigins this.id)}}<i class="fas fa-sitemap gum-talent-icon" title="{{this}}" aria-label="{{this}}"></i> {{/with}}{{this.name}}</h4>
                     <div class="magic-card__identity-meta">{{this.magicCardIdentity}}</div>
                     <div class="magic-card__identity-mechanics">
                       <span class="magic-card__identity-stat" title="{{localize 'GUM.Spells.TimeHint'}}"><strong>{{localize 'GUM.Spells.Time'}}</strong> {{this.system.casting_time}} · {{this.system.duration}}</span>
@@ -1069,7 +1069,7 @@
                   <img class="magic-card__icon" src="{{this.img}}" alt="{{this.name}}">
 
                   <div class="magic-card__identity">
-                    <h4 class="magic-card__name item-quick-view" title="{{this.name}} — {{localize 'GUM.Powers.View'}}">{{this.name}}</h4>
+                    <h4 class="magic-card__name item-quick-view" title="{{this.name}} — {{localize 'GUM.Powers.View'}}">{{#with (lookup @root.talentOrigins this.id)}}<i class="fas fa-sitemap gum-talent-icon" title="{{this}}" aria-label="{{this}}"></i> {{/with}}{{this.name}}</h4>
                     <div class="magic-card__identity-meta">{{this.powerCardIdentity}}</div>
                     <div class="magic-card__identity-mechanics">
                       <span class="magic-card__identity-stat" title="{{localize 'GUM.Powers.TimeHint'}}"><strong>{{localize 'GUM.Powers.Time'}}</strong> {{this.system.activation_time}} · {{this.system.duration}}</span>
@@ -2236,7 +2236,7 @@
                     </div>
                     <div class="pill-card-content">
                     <div class="pill-info">
-                        <span class="pill-name effect-quick-view" title="{{localize 'GUM.Conditions.ViewDetails'}}">{{effect.name}}</span>
+                        <span class="pill-name effect-quick-view" title="{{localize 'GUM.Conditions.ViewDetails'}}">{{#with effect.talentOrigin}}<i class="fas fa-sitemap gum-talent-icon" title="{{this}}" aria-label="{{this}}"></i> {{/with}}{{effect.name}}</span>
                         <div class="pill-details">
                             <span class="pill-tag duration" title="{{localize 'GUM.Conditions.RemainingDuration'}}">
                                 <i class="fas fa-hourglass-half"></i> {{effect.durationString}}
@@ -2311,7 +2311,7 @@
                     </div>
                     <div class="pill-card-content">
                     <div class="pill-info">
-                        <span class="pill-name effect-quick-view" title="{{localize 'GUM.Conditions.ViewDetails'}}">{{effect.name}}</span>
+                        <span class="pill-name effect-quick-view" title="{{localize 'GUM.Conditions.ViewDetails'}}">{{#with effect.talentOrigin}}<i class="fas fa-sitemap gum-talent-icon" title="{{this}}" aria-label="{{this}}"></i> {{/with}}{{effect.name}}</span>
                         <div class="pill-details">
                            {{#if effect.disabled}}
                                 <span class="pill-tag status off">{{localize 'GUM.Conditions.Disabled'}}</span>

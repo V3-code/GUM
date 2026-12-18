@@ -1,3 +1,4 @@
+import { equipmentLocation } from "./equipment-location.mjs";
 export const EQUIPMENT_LOCATION_ZONES = Object.freeze(["equipped", "carried", "stored"]);
 export const EQUIPMENT_ITEM_TYPES = Object.freeze(["equipment", "melee_weapon", "ranged_weapon"]);
 
@@ -6,11 +7,7 @@ export function resolveEquipmentDrop(item, targetZone, { container = null } = {}
 
   if (targetZone.startsWith("container:")) {
     if (!container || container.id === item.id || item.system?.is_container) return null;
-    const location = container.system?.stored
-      ? "stored"
-      : container.system?.equipped
-        ? "equipped"
-        : "carried";
+    const location = equipmentLocation(container.system);
 
     return {
       _id: item.id,
@@ -53,19 +50,11 @@ export function buildEquipmentSortUpdates(items, {
   const inTargetBucket = item => {
     if (movedItem.system?.is_container) {
       if (!item.system?.is_container || item.system?.parent_container_id) return false;
-      return (
-        (targetLocation === "equipped" && item.system?.equipped) ||
-        (targetLocation === "stored" && item.system?.stored) ||
-        (targetLocation === "carried" && !item.system?.equipped && !item.system?.stored)
-      );
+      return equipmentLocation(item.system) === targetLocation;
     }
     if (item.system?.is_container) return false;
     if (containerId) return (item.system?.parent_container_id || "") === containerId;
-    return !item.system?.parent_container_id && (
-      (targetZone === "equipped" && item.system?.equipped) ||
-      (targetZone === "stored" && item.system?.stored) ||
-      (targetZone === "carried" && !item.system?.equipped && !item.system?.stored)
-    );
+    return !item.system?.parent_container_id && equipmentLocation(item.system) === targetZone;
   };
 
   const ordered = equipment
