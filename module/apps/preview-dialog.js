@@ -101,7 +101,7 @@ export class GumPreviewDialog {
     return s.chat_description || s.description || s.notes || s.features || "<i>Sem descrição.</i>";
   }
 
-  static buildItemTags(item, { extraTags = [] } = {}) {
+  static buildItemTags(item, { extraTags = [], characterPointCost = null, characterPointLabel = "Pontos" } = {}) {
     const s = item?.system || {};
     const tags = [];
     const add = (label, value) => { if (hasValue(value)) tags.push({ label, value }); };
@@ -139,7 +139,7 @@ export class GumPreviewDialog {
         break;
       case "advantage":
       case "disadvantage":
-        add("Pontos", s.points);
+        if (characterPointCost == null) add("Pontos", s.points);
         add("CR", s.self_control_roll);
         break;
       case "equipment":
@@ -151,7 +151,7 @@ export class GumPreviewDialog {
         add("Efeitos", Array.isArray(s.effects) ? s.effects.length : null);
         break;
       case "modifier":
-        add("Custo", s.cost);
+        add(game.i18n.localize("GUM.Talents.TraitModifierAdjustment"), s.cost);
         add("Nível", s.level);
         add("Efeito", s.applied_effect);
         break;
@@ -180,6 +180,7 @@ export class GumPreviewDialog {
       add("Custo", s.total_cost ? `$${s.total_cost}` : null);
     }
 
+    add(characterPointLabel, characterPointCost);
     add("REF", s.ref);
     return [...tags, ...extraTags];
   }

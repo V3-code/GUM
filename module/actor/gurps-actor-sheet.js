@@ -1,3 +1,6 @@
+import { deleteSheetItems } from "../services/talent-deletion.mjs";
+import { equipmentLocation } from "../utils/equipment-location.mjs";
+import { isStateEffectGroupDesired } from "../utils/state-effect-groups.mjs";
 import { calculateItemTraitCost, calculateTraitCost } from "../utils/trait-cost.mjs";
 import { applyCurrentRollPrivacy, applyEffectWithResistance, performGURPSRoll } from "/systems/gum/scripts/main.js";
 import { matchesAbilityClassificationFilters, matchesAbilityRollContext, resolveAbilityRollContext } from "../utils/ability-roll-context.mjs";
@@ -6,6 +9,10 @@ import { GurpsDamageRollPrompt } from "../apps/damage-roll-prompt.js";
 import { normalizeGurpsDamageExpression } from "../utils/damage-normalization.js";
 import { getBodyLocationDefinition, getBodyProfile, getBodyProfileLocationKeys, listBodyLocations, listBodyProfiles, localizeBodyGroupLabel, localizeBodyLocationLabel, localizeBodyProfileLabel } from "../config/body-profiles.js";
 import { TemplateBrowser } from "../apps/template-browser.js";
+import { equipmentOnDamageEffects } from "../utils/equipment-upgrade-effect.mjs";
+import { activeEquipmentAbility, equipmentAbilityOrigin } from "../services/equipment-ability-service.mjs";
+import { activeEffectOriginLabel, talentOriginLabels } from "../services/talent-tree-service.mjs";
+import { TalentTreeWindow } from "../apps/talent-tree-window.js";
 import { templateEntryDisplayName } from "../utils/template-entry-display.mjs";
 import { GumPreviewDialog } from "../apps/preview-dialog.js";
 import { showTemplateEntryPreview } from "../apps/template-entry-preview.js";
@@ -107,6 +114,14 @@ const TextEditorImpl = foundry?.applications?.ux?.TextEditor?.implementation ?? 
 
 _getHeaderButtons() {
     const buttons = super._getHeaderButtons();
+    if (this.actor.type === "character" && (game.user.isGM || this.actor.isOwner)) {
+        buttons.unshift({
+            label: game.i18n.localize("GUM.Talents.Title"),
+            class: "gum-open-talents",
+            icon: "fas fa-sitemap",
+            onclick: () => (this._talentTreeWindow ??= new TalentTreeWindow(this.actor)).render(true)
+        });
+    }
     if (canUserImportIntoActor(game.user, this.actor)) {
         buttons.unshift({
             label: "Importar GCS",
@@ -203,7 +218,14 @@ async getData(options) {
 
 
         // Agrupa todos os itens por tipo
+        context.talentOrigins = talentOriginLabels(this.actor);
         const itemsByType = context.actor.items.reduce((acc, item) => {
+            const origin = equipmentAbilityOrigin(item);
+            if (origin) {
+                const equipment = this.actor.items.get(origin.equipmentId);
+                if (!activeEquipmentAbility(item, this.actor)) return acc;
+                item.equipmentGrantLabel = game.i18n.format("GUM.Talents.GrantedByEquipment", { name: equipment.name });
+            }
           const type = item.type;
           if (!acc[type]) acc[type] = [];
           acc[type].push(item);
@@ -309,9 +331,11 @@ async getData(options) {
                     effectData.appliedStatusLabel = statusEffect?.name || mainStatusId;
                 }
                 
+                effectData.talentOrigin = activeEffectOriginLabel(null, effectData.flags?.gum);
                 if (effect.origin) {
                     const originItem = await fromUuid(effect.origin).catch(() => null);
                     if (originItem) {
+                        effectData.talentOrigin ??= activeEffectOriginLabel(originItem, effectData.flags?.gum);
                         fonteNome = originItem.name;
                         fonteUuid = originItem.uuid;
                         fonteTipo = originItem.type;
@@ -790,7 +814,7 @@ async getData(options) {
         spells.forEach((spell) => {
             const system = spell.system || {};
             const damage = system.damage || {};
-            const identityParts = [system.source, system.spell_class, system.spell_school, system.usage_type]
+            const identityParts = [system.source, system.spell_class, system.spell_school, system.usage_type, spell.equipmentGrantLabel]
                 .map(value => String(value || '').trim())
                 .filter(Boolean);
             const additionalDamageLabels = [
@@ -844,7 +868,7 @@ async getData(options) {
         powers.forEach((power) => {
             const system = power.system || {};
             const damage = system.damage || {};
-            const identityParts = [system.source, system.spell_class, system.usage_type]
+            const identityParts = [system.source, system.spell_class, system.usage_type, power.equipmentGrantLabel]
                 .map(value => String(value || '').trim())
                 .filter(Boolean);
             const additionalDamageLabels = [
@@ -957,11 +981,7 @@ async getData(options) {
             const physical = system.mode !== "abstract";
             const quantity = Math.max(0, Number(system.quantity) || 0);
             const unitValue = Math.max(0, Number(system.unit_value) || 0);
-            const inventoryLocation = system.stored === true || system.location === "stored"
-                ? "stored"
-                : system.equipped === true || system.location === "equipped"
-                    ? "equipped"
-                    : "carried";
+            const inventoryLocation = equipmentLocation(system);
             const normalizedName = String(item.name || "")
                 .normalize("NFD")
                 .replace(/[\u0300-\u036f]/g, "")
@@ -1041,9 +1061,9 @@ async getData(options) {
         });
 
         // ✅ FILTROS PARA O HTML (HBS) - Incluindo todos os tipos de equipamentos
-        context.equipmentInUse = allEquipment.filter(i => i.type !== "money_source" && i.system.equipped);
-        context.equipmentStored = allEquipment.filter(i => i.type !== "money_source" && i.system.stored);
-        context.equipmentCarried = allEquipment.filter(i => i.type !== "money_source" && !i.system.equipped && !i.system.stored);
+        context.equipmentInUse = allEquipment.filter(i => i.type !== "money_source" && equipmentLocation(i.system) === "equipped");
+        context.equipmentStored = allEquipment.filter(i => i.type !== "money_source" && equipmentLocation(i.system) === "stored");
+        context.equipmentCarried = allEquipment.filter(i => i.type !== "money_source" && equipmentLocation(i.system) === "carried");
         context.equipmentCounts = {
             all: context.equipmentInUse.length + context.equipmentCarried.length + context.equipmentStored.length + context.moneySources.length,
             equipped: context.equipmentInUse.length + context.moneySources.filter(source => source.system.inventoryLocation === "equipped").length,
@@ -3134,13 +3154,7 @@ html.on('click', '.dr-group-toggle', (ev) => {
     const buildStateEffectSwitch = (groupId, group, { expanded = false } = {}) => {
         const mode = group.mode || 'manual';
         const manual = mode === 'manual' || mode === 'equipped_manual';
-        const equipped = group._itemSystem.equipped === true || group._itemSystem.location === 'equipped';
-        const carried = equipped || (group._itemSystem.location === 'carried' && group._itemSystem.stored !== true);
-        const desired = mode === 'present'
-            || (mode === 'equipped' && equipped)
-            || (mode === 'carried' && carried)
-            || (mode === 'equipped_manual' && equipped && group.active === true)
-            || (mode === 'manual' && group.active === true);
+        const desired = isStateEffectGroupDesired(group, group._itemSystem);
         const active = desired && Boolean(group.activationId);
         const name = group.name || 'Grupo de efeitos';
         const modeLabel = stateEffectModeLabels[mode] || stateEffectModeLabels.manual;
@@ -3277,7 +3291,7 @@ html.on('click', '.dr-group-toggle', (ev) => {
         }
 
         // Verifica o estado atual
-        const isCurrentlyEquipped = item.system.equipped === true;
+        const isCurrentlyEquipped = equipmentLocation(item.system) === "equipped";
         
         // Define o novo estado (Inverte o atual)
         const newState = !isCurrentlyEquipped;
@@ -3326,7 +3340,7 @@ html.on('click', '.dr-group-toggle', (ev) => {
         if (!item) return;
 
         // Verifica o estado atual
-        const isCurrentlyStored = item.system.stored === true;
+        const isCurrentlyStored = equipmentLocation(item.system) === "stored";
         
         // Define o novo estado
         const newState = !isCurrentlyStored;
@@ -3432,11 +3446,7 @@ html.on('click', '.dr-group-toggle', (ev) => {
                 const containerItem = this.actor.items.get(selected);
                 if (!containerItem) return;
 
-                const targetLocation = containerItem.system?.stored
-                    ? "stored"
-                    : containerItem.system?.equipped
-                        ? "equipped"
-                        : "carried";
+                const targetLocation = equipmentLocation(containerItem.system);
 
                 await item.update({
                     "system.parent_container_id": selected,
@@ -3502,22 +3512,12 @@ html.on('click', '.dr-group-toggle', (ev) => {
     if (!item) return;
 
     const descendants = item.system?.is_container ? this._getContainerDescendants(item.id) : [];
-    const totalToDelete = 1 + descendants.length;
     const confirmText = descendants.length
       ? `<p>Tem certeza que deseja excluir este item permanentemente?</p><p><strong>${descendants.length}</strong> item(ns) dentro deste container também será(ão) excluído(s).</p>`
       : `<p>Tem certeza que deseja excluir este item permanentemente?</p>`;
 
-    // Cria a janela de diálogo para confirmação
-    Dialog.confirm({
-        title: `Excluir ${item.name}?`,
-        content: confirmText,
-        yes: async () => {
-            const idsToDelete = [item.id, ...descendants.map(child => child.id)];
-            await this.actor.deleteEmbeddedDocuments("Item", idsToDelete);
-            ui.notifications.info(`${totalToDelete} item(ns) removido(s) da ficha.`);
-        },
-        no: () => {}, // Não faz nada se cancelar
-        defaultYes: false
+    return deleteSheetItems(this.actor, [item, ...descendants], {
+        title: `Excluir ${foundry.utils.escapeHTML(item.name)}?`, content: confirmText
     });
 });
 
@@ -4142,6 +4142,7 @@ html.on("click", ".rollable-damage", async (ev) => {
       sourceItemUuid: item.uuid,
       sourceWeight: Number(item.system?.weight) || 0,
       sourceAttackId: attackId || null,
+      sourceAttackMode: attack.mode,
       sourceAttackType: item.system.melee_attacks?.[attackId] ? "melee" : "ranged"
     };
 
@@ -4192,7 +4193,7 @@ html.on("click", ".rollable-damage", async (ev) => {
 
   const combinedOnDamageEffects = mergeEffects(
     normalizedAttack.generalConditions,
-    item.system?.onDamageEffects,
+    equipmentOnDamageEffects(item.system?.onDamageEffects, normalizedAttack.sourceAttackType, normalizedAttack.sourceAttackMode),
     normalizedAttack.onDamageEffects
   );
 
@@ -7474,7 +7475,7 @@ _calculateSocialPoints() {
 }
 
 _calculatePointsSummary() {
-  const items = Array.from(this.actor.items || []);
+  const items = Array.from(this.actor.items || []).filter(item => !item.flags?.gum?.equipmentAbility);
   const attributeRows = this._calculateAttributePoints();
   const secondaryKeys = [
     "hp", "fp", "basic_speed", "basic_move", "enhanced_move", "dodge",

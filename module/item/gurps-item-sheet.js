@@ -1,3 +1,9 @@
+import { calculateAbilityPoints } from "../utils/relative-skill-points.mjs";
+import { TalentTreeWindow } from "../apps/talent-tree-window.js";
+import { canBuyItemTalents, canConfigureTalentEquipment, equipmentTalentOwnsEffect, equipmentTalentOwnsModifier, talentAttachmentLabels, talentOriginLabels, talentScope } from "../services/talent-tree-service.mjs";
+import { buildTraitModifierAttachment, usesLinkedTalentEffects } from "../utils/trait-talent.mjs";
+import { buildEquipmentModifierAttachment } from "../utils/equipment-modifier-attachment.mjs";
+import { equipmentAbilityOrigin } from "../services/equipment-ability-service.mjs";
 import { openAttackEditor } from "../apps/attack-editor.js";
 import { attackDefenseConfiguration, presentAttackDefenses } from "../utils/attack-defense.mjs";
 import { createDefaultAttack } from "../utils/equipment-resolution.mjs";
@@ -83,6 +89,25 @@ export class GurpsItemSheet extends ItemSheet {
     constructor(...args) {
         super(...args);
         this._aliasesExpanded = false;
+    }
+
+    get isEditable() {
+        return !equipmentAbilityOrigin(this.item) && super.isEditable;
+    }
+
+    _getHeaderButtons() {
+        const buttons = super._getHeaderButtons();
+        const scope = talentScope(this.item);
+        if (this.item.isOwner && scope !== "actor"
+            && (canBuyItemTalents(this.item) || (scope === "equipment" && this.item.parent?.documentName === "Actor") || canConfigureTalentEquipment(this.item))) {
+            buttons.unshift({
+                label: game.i18n.localize(`GUM.Talents.${TalentTreeWindow.titleKey(scope)}`),
+                class: usesLinkedTalentEffects(scope) ? "gum-open-trait-talents" : "gum-open-equipment-upgrades",
+                icon: "fas fa-sitemap",
+                onclick: () => (this._itemTalentWindow ??= new TalentTreeWindow(this.item)).render(true)
+            });
+        }
+        return buttons;
     }
 
     static get defaultOptions() {
@@ -241,6 +266,8 @@ _promptMultipleReferences(parsedList) {
     async getData(options) { 
         // Recupera os dados básicos 
         const context = await super.getData(options); 
+        context.attachmentOrigins = talentAttachmentLabels(this.item);
+        context.talentOrigin = talentOriginLabels(this.item.parent)[this.item.id];
         const itemData = context.item;  
  
         // Garante acesso fácil ao system e flags 
@@ -712,13 +739,17 @@ _promptMultipleReferences(parsedList) {
                 success: await _prepareLinkedItems(this.item.system.activationEffects?.success), 
                 failure: await _prepareLinkedItems(this.item.system.activationEffects?.failure) 
             }, 
-            onDamage: await _prepareLinkedItems(this.item.system.onDamageEffects), 
+            onDamage: (await _prepareLinkedItems(this.item.system.onDamageEffects)).map(effect => ({
+                ...effect, upgradeAttackLabel: effect.upgradeAttack ? [game.i18n.localize(`GUM.Talents.UpgradeAttackType.${effect.upgradeAttack.type}`),
+                    effect.upgradeAttack.mode].filter(Boolean).join(" · ") : ""
+            })),
             general: await _prepareLinkedItems(this.item.system.generalConditions), 
             passive: await _prepareLinkedItems(this.item.system.passiveEffects), 
             useEvent: await _prepareLinkedItems(this.item.system.useEventEffects),
             stateGroups: await Promise.all(Object.entries(this.item.system.stateEffectGroups || {}).map(async ([id, group]) => ({
                 id,
                 ...group,
+                treeManaged: group.equipmentUpgrade === true || group.traitTalent === true,
                 effects: await _prepareLinkedItems(group.effects),
                 isManual: ["manual", "equipped_manual"].includes(group.mode || "manual")
             })))
@@ -1138,15 +1169,7 @@ _promptMultipleReferences(parsedList) {
             // Recalcula pontos automaticamente (aplicado em magias/poderes também) 
             if (sys.auto_points !== false && targetField === "system.skill_level") { 
                 const pointsField = (this.item.type === 'power') ? "system.points_skill" : "system.points"; 
-                const costMode = sys.difficulty === "linear" ? "linear" : (sys.cost_mode || "standard"); 
-                if (costMode === 'linear') { 
-                    const cost = Number(sys.cost_per_level) || 1; 
-                    updateData[pointsField] = Math.max(0, newLevel * cost); 
-                } else { 
-                    const diff = sys.difficulty || "A";  
-                    const newPoints = this._calculateSkillPoints(diff, newLevel); 
-                    updateData[pointsField] = newPoints; 
-                } 
+                updateData[pointsField] = calculateAbilityPoints(sys, newLevel);
             }
 
             if (sys.auto_points !== false && targetField === "system.tree_skill_level") {
@@ -1315,6 +1338,7 @@ if (this.item?.type === "equipment") {
             ev.preventDefault(); 
             const modId = $(ev.currentTarget).closest('[data-modifier-id]').data('modifier-id'); 
             if (!modId) return; 
+            if (equipmentTalentOwnsModifier(this.item, modId)) return ui.notifications.warn(game.i18n.localize("GUM.Talents.RemoveUpgradeInTree"));
             const confirmed = await Dialog.confirm({ 
                 title: "Remover modificador de equipamento", 
                 content: "<p>Tem certeza que deseja remover este modificador?</p>" 
@@ -1404,6 +1428,9 @@ html.find('.delete-modifier').click(async ev => {
             ev.preventDefault(); 
             const modId = $(ev.currentTarget).data('modifier-id'); 
             if (!modId) return; 
+            if (usesLinkedTalentEffects(talentScope(this.item)) && equipmentTalentOwnsModifier(this.item, modId)) {
+                return ui.notifications.warn(game.i18n.localize("GUM.Talents.RemoveUpgradeInTree"));
+            }
             const confirmed = await Dialog.confirm({ 
                 title: "Remover modificador", 
                 content: "<p>Tem certeza que deseja remover este modificador?</p>" 
@@ -1465,6 +1492,9 @@ html.find('.delete-modifier').click(async ev => {
             ev.preventDefault();
             const id = $(ev.currentTarget).closest('[data-state-group-id]').data('state-group-id');
             if (!id) return;
+            if (talentScope(this.item) !== "actor" && equipmentTalentOwnsEffect(this.item, "stateEffectGroups", id)) {
+                return ui.notifications.warn(game.i18n.localize("GUM.Talents.RemoveUpgradeInTree"));
+            }
             const confirmed = await Dialog.confirm({ title: "Excluir grupo", content: "<p>Excluir este grupo e desativar seus efeitos?</p>" });
             if (confirmed) await this.item.update({ [`system.stateEffectGroups.-=${id}`]: null });
         });
@@ -1492,6 +1522,12 @@ html.find('.delete-modifier').click(async ev => {
             const listName = entry.data('list-name'); 
             const effectId = entry.data('effect-id'); 
             if (!listName || !effectId) return; 
+            if (talentScope(this.item) !== "actor") {
+                const groupId = /^stateEffectGroups\.([^.]+)\.effects$/.exec(listName)?.[1];
+                const owned = equipmentTalentOwnsEffect(this.item, listName, effectId)
+                    || (groupId === effectId && equipmentTalentOwnsEffect(this.item, "stateEffectGroups", groupId));
+                if (owned) return ui.notifications.warn(game.i18n.localize("GUM.Talents.RemoveUpgradeInTree"));
+            }
             const confirmed = await Dialog.confirm({ 
                 title: "Remover efeito", 
                 content: "<p>Tem certeza que deseja remover este efeito?</p>" 
@@ -1605,31 +1641,14 @@ html.find('.delete-modifier').click(async ev => {
 
     async _attachDroppedModifier(modifier) {
         const id = foundry.utils.randomID();
-        await this.item.update({ [`system.modifiers.${id}`]: {
-            name: modifier.name, cost: modifier.system.cost, level: modifier.system.level,
-            affects: modifier.system.affects, use_level_from_trait: modifier.system.use_level_from_trait,
-            cost_ignores_level: modifier.system.cost_ignores_level, disabled: modifier.system.disabled,
-            ref: modifier.system.ref, applied_effect: modifier.system.applied_effect,
-            source_id: modifier.uuid, description: modifier.system.description
-        } });
+        await this.item.update({ [`system.modifiers.${id}`]: buildTraitModifierAttachment(modifier, modifier.uuid) });
         ui.notifications.info(game.i18n.format("GUM.ItemAttachments.Added", { name: modifier.name }));
     }
 
     async _attachDroppedEquipmentModifier(modifier) {
         const id = foundry.utils.randomID();
-        const clone = (value, fallback = {}) => foundry.utils.deepClone(value ?? fallback);
-        await this.item.update({ [`system.eqp_modifiers.${id}`]: {
-            id, name: modifier.name, cost_adjustment: modifier.system.cost_adjustment,
-            cost_factor: modifier.system.cost_factor, weight_mod: modifier.system.weight_mod,
-            enabled: modifier.system.enabled !== false, level: modifier.system.level ?? 1,
-            adjustment_schema: modifier.system.adjustment_schema ?? 0,
-            cost_adjustment_data: clone(modifier.system.cost_adjustment_data),
-            weight_adjustment_data: clone(modifier.system.weight_adjustment_data),
-            features_data: clone(modifier.system.features_data, []),
-            gcs_features_unmapped: clone(modifier.system.gcs_features_unmapped, []),
-            tech_level: modifier.system.tech_level, group: modifier.system.group,
-            ref: modifier.system.ref, source_uuid: modifier.uuid
-        } });
+        const attachment = buildEquipmentModifierAttachment(modifier.toObject(), id, modifier.uuid);
+        await this.item.update({ [`system.eqp_modifiers.${id}`]: attachment });
         ui.notifications.info(game.i18n.format("GUM.ItemAttachments.Added", { name: modifier.name }));
     }
 
@@ -2013,42 +2032,9 @@ try {
     }
 
  
-    _calculateSkillPoints(difficulty, relativeLevel) { 
-        const rl = parseInt(relativeLevel) || 0; 
-        const normalized = ({ 
-            "E": "F", "A": "M", "H": "D", "VH": "MD" 
-        })[difficulty] || difficulty; 
- 
- 
-        const tables = { 
-            "F": { 0: 1, 1: 2, 2: 4, 3: 8, 4: 12, 5: 16 }, 
-            "M": { "-1": 1, 0: 2, 1: 4, 2: 8, 3: 12, 4: 16, 5: 20 }, 
-            "D": { "-2": 1, "-1": 2, 0: 4, 1: 8, 2: 12, 3: 16, 4: 20, 5: 24 }, 
-            "MD": { "-3": 1, "-2": 2, "-1": 4, 0: 8, 1: 12, 2: 16, 3: 20, 4: 24, 5: 28 }, 
-            "TecM": {}, 
-            "TecD": {} 
-        }; 
- 
-        if (normalized === "TecM") return Math.max(0, rl * 1); 
-        if (normalized === "TecD") return rl > 0 ? rl + 1 : 0; 
- 
-        const table = tables[normalized] || tables["M"]; 
-        const keys = Object.keys(table).map(k => parseInt(k)); 
-        const minKey = Math.min(...keys); 
-        const maxKey = Math.max(...keys); 
- 
-        if (rl < minKey) return 0; 
-        if (rl in table) return table[rl]; 
- 
-        const base = table[maxKey]; 
-        return base + (rl - maxKey) * 4; 
-    } 
- 
     async _onAutoCalcPoints(event) { 
         const formData = new FormDataExtended(this.form).object; 
         const autoPoints = formData["system.auto_points"] || false; 
-        const selectedDifficulty = formData["system.difficulty"] ?? this.item.system?.difficulty;
-        const costMode = selectedDifficulty === "linear" ? "linear" : (formData["system.cost_mode"] || "standard");  
          
         if (event.currentTarget.name === "system.auto_points") { 
              await this.item.update({"system.auto_points": autoPoints}); 
@@ -2056,16 +2042,13 @@ try {
         } 
  
         if (autoPoints) { 
-            const difficulty = formData["system.difficulty"] ?? this.item.system.difficulty ?? "M"; 
-            const relativeLevel = formData["system.skill_level"]; 
+            const system = this.item.system;
             const pointsField = (this.item.type === 'power') ? "system.points_skill" : "system.points"; 
-            let newPoints; 
-            if (costMode === "linear") { 
-                const perLevel = Number(formData["system.cost_per_level"] ?? this.item.system?.cost_per_level ?? 1) || 0;
-                newPoints = Math.max(0, (Number(relativeLevel) || 0) * perLevel); 
-            } else { 
-                newPoints = this._calculateSkillPoints(difficulty, relativeLevel); 
-            } 
+            const newPoints = calculateAbilityPoints({
+                difficulty: formData["system.difficulty"] ?? system.difficulty,
+                cost_mode: formData["system.cost_mode"] ?? system.cost_mode,
+                cost_per_level: formData["system.cost_per_level"] ?? system.cost_per_level
+            }, formData["system.skill_level"]);
              
             if (foundry.utils.getProperty(this.item, pointsField) !== newPoints) { 
                 await this.item.update({[pointsField]: newPoints}); 
@@ -2567,6 +2550,16 @@ _onAddAttack(ev) {
                 } 
             } 
         } 
+        if (this.item.type === "modifier") {
+            const input = this.form?.elements?.namedItem("system.points");
+            const raw = input?.value ?? formData["system.points"];
+            const points = raw == null || String(raw).trim() === "" ? null : Number(raw);
+            if (points !== null && (!Number.isSafeInteger(points) || points < 0)) {
+                ui.notifications.warn(game.i18n.localize("GUM.Talents.TraitModifierPointsInvalid"));
+                return;
+            }
+            if (input || Object.hasOwn(formData, "system.points")) formData["system.points"] = points;
+        }
         try {
             const pending = foundry.utils.mergeObject(this.item.toObject(), foundry.utils.expandObject(formData), { inplace: false });
             if (["advantage", "disadvantage", "power"].includes(this.item.type)) calculateItemTraitCost(pending);

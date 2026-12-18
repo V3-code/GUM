@@ -72,6 +72,7 @@
     "styles/roll-prompt.css",
     "styles/gm-screen.css",
     "styles/test-request.css",
+    "styles/talent-trees.css",
     "styles/conditions.css",
     "styles/condition-builder.css",
     "styles/hex-occupancy.css"

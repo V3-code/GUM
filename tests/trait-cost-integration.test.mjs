@@ -80,6 +80,10 @@ test('actor summary, card helper and template application agree on final cost', 
   const receiver={actor:{items:[item],system:{attributes:{}}},_getPointsNumber:methods._getPointsNumber,
     _calculateAttributePoints:()=>[],_calculateSocialPoints:()=>0,_getCharacteristicFinalPoints:methods._getCharacteristicFinalPoints};
   assert.equal(methods._calculatePointsSummary.call(receiver).spent,30);
+  const flags = { gum: { equipmentAbility: { equipmentId: 'ring', grantId: 'reward' } } };
+  receiver.actor.items.push({ ...item, flags }, { type: 'disadvantage', system: { points: -10 }, flags },
+    { type: 'spell', system: { points: 4 }, flags }, { type: 'power', system: { points: 6 }, flags });
+  assert.equal(methods._calculatePointsSummary.call(receiver).spent,30);
   let helper;
   const source=read('scripts/main.js');
   const helperSource=source.slice(source.indexOf('Handlebars.registerHelper("characteristicPoints"'),source.indexOf('const normalizeLookupKey'));

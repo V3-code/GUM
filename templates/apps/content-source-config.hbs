@@ -17,6 +17,16 @@
       </button>
     </header>
 
+    {{#if purpose.treeSearchOptions}}
+    <div class="content-source-hybrid-scope">
+      <label for="gum-tree-search">{{localize "GUM.ContentSources.TreeSearch.Label"}}</label>
+      <select id="gum-tree-search" name="talentTreeCatalogScope">
+        {{#each purpose.treeSearchOptions as |option|}}
+        <option value="{{option.value}}" {{#if option.selected}}selected{{/if}}>{{option.label}}</option>
+        {{/each}}
+      </select>
+    </div>
+    {{/if}}
     {{#if purpose.hybridScopeOptions}}
     <div class="content-source-hybrid-scope">
       <label for="gum-hybrid-item-match-scope">{{localize "GUM.ContentSources.HybridScope.Label"}}</label>

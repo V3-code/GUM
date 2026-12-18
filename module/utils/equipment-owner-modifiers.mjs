@@ -1,3 +1,4 @@
+import { equipmentLocation } from "./equipment-location.mjs";
 import { resolveEquipment } from "./equipment-resolution.mjs";
 import { normalizeRequestedAttributeKey } from "./requested-attributes.mjs";
 
@@ -7,7 +8,7 @@ export function collectActiveEquipmentOwnerModifiers(items = []) {
   return Array.from(items || []).flatMap(item => {
     if (item?.type !== "equipment") return [];
     const system = item._source?.system || item.system || {};
-    const equipped = system.equipped === true || text(system.location) === "equipped";
+    const equipped = equipmentLocation(system) === "equipped";
     if (!equipped) return [];
     const resolution = item.system?.equipmentResolution || resolveEquipment(system);
     return (resolution.ownerModifiers || []).map(record => ({

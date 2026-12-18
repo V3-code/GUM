@@ -1,3 +1,4 @@
+import { equipmentLocation } from "./equipment-location.mjs";
 import { getBodyLocationDefinition, getBodyProfile, getBodyProfileLocationKeys } from "../config/body-profiles.js";
 
 const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
@@ -65,7 +66,7 @@ export function buildEffectiveBodyLocations({ profile: profileOrId = "humanoid",
   for (const item of equipment || []) {
     if (item?.type !== "equipment") continue;
     const system = item.system || item._source?.system || {};
-    const equipped = system.location === "equipped" || system.equipped === true;
+    const equipped = equipmentLocation(system) === "equipped";
     if (!equipped) continue;
     const options = system.dr_location_options || {};
     for (const [key, dr] of Object.entries(system.dr_locations || {})) {

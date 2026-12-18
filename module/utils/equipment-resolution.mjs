@@ -1,3 +1,4 @@
+import { equipmentLocation } from "./equipment-location.mjs";
 export const EQUIPMENT_ADJUSTMENT_STAGES = Object.freeze(["original", "base", "final_base", "final"]);
 
 const KG_PER_POUND = 0.45359237;
@@ -768,12 +769,12 @@ export function equipmentLinkedReserve(item, resolution = null) {
   const uses = resolved.uses;
   if (uses?.mode !== "charges" || uses.max <= 0 || !["combat", "power", "spell"].includes(uses.reserveType)) return null;
   if (Math.max(0, number(system.quantity, 1)) <= 0) return null;
-  const location = String(system.location || "").toLowerCase();
+  const location = equipmentLocation(system);
   const visible = {
     any: true,
-    carried: location === "carried" || location === "equipped" || system.equipped === true,
-    equipped: location === "equipped" || system.equipped === true,
-    stored: location === "stored" || system.stored === true,
+    carried: location === "carried" || location === "equipped",
+    equipped: location === "equipped",
+    stored: location === "stored",
     active: system.active === true || system.switched_on === true
   };
   if (!visible[uses.reserveScope] && uses.reserveScope !== "any") return null;
@@ -879,11 +880,11 @@ export function buildEquipmentConsumptionUpdate(equipment = {}, resolution = nul
 }
 
 export function isGrantedEffectLifecycleActive(itemSystem = {}, grant = {}) {
-  const location = String(itemSystem.location || "").toLowerCase();
+  const location = equipmentLocation(itemSystem);
   if (grant.lifecycle === "while_possessed") return true;
   if (grant.lifecycle === "while_carried") return location === "carried" || location === "equipped";
   if (grant.lifecycle === "while_active") return itemSystem.active === true || itemSystem.switched_on === true;
-  return location === "equipped" || itemSystem.equipped === true;
+  return location === "equipped";
 }
 
 /**

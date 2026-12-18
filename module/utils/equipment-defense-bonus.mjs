@@ -1,3 +1,4 @@
+import { equipmentLocation } from "./equipment-location.mjs";
 import { resolveEquipment } from "./equipment-resolution.mjs";
 import { evaluateGurpsRollResult } from "./gurps-roll-result.mjs";
 
@@ -14,7 +15,7 @@ export function collectActiveEquipmentDefenseBonuses(items = []) {
   return Array.from(items || []).flatMap(item => {
     if (item?.type !== "equipment") return [];
     const system = item._source?.system || item.system || {};
-    const equipped = system.equipped === true || String(system.location || "").toLowerCase() === "equipped";
+    const equipped = equipmentLocation(system) === "equipped";
     if (!equipped || system.defense_bonus_active !== true) return [];
     const resolution = item.system?.equipmentResolution || resolveEquipment(system);
     const bonus = numeric(resolution.properties?.defense_bonus);

@@ -176,6 +176,7 @@ export class GurpsCompactActorSheet extends GurpsActorSheet {
       id: item.id,
       name: item.name,
       type: item.type,
+      equipmentGrantLabel: item.equipmentGrantLabel,
       stateControls: prepareStateControls(item),
       selfControlRoll: item.system?.self_control_roll,
       description: await enrich(item.system?.chat_description || item.system?.description || item.system?.characteristics)
@@ -196,6 +197,7 @@ export class GurpsCompactActorSheet extends GurpsActorSheet {
       id: item.id,
       name: item.name,
       type: item.type,
+      equipmentGrantLabel: item.equipmentGrantLabel,
       stateControls: prepareStateControls(item),
       finalNh: item.system?.final_nh ?? "—",
       damageFormula: item.system?.damage?.formula || item.system?.damage_formula || "",

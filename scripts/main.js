@@ -1,3 +1,6 @@
+import { installTalentDeletionGuard } from "../module/services/talent-deletion.mjs";
+import { equipmentLocation } from "../module/utils/equipment-location.mjs";
+import { resolveTalentEffect, talentEffectFlags } from "../module/services/talent-effect.mjs";
 import { resolveAttackDefense } from "../module/utils/attack-defense.mjs";
 import { calculateItemTraitCost } from "../module/utils/trait-cost.mjs";
 // ================================================================== //
@@ -13,6 +16,11 @@ import "../scripts/journal-pdf.js";
 import { GurpsItemSheet } from "../module/item/gurps-item-sheet.js";
 import { MoneySourceSheet } from "../module/item/money-source-sheet.js";
 import { TemplateItemSheet } from "../module/item/template-item-sheet.js";
+import { TalentTreeSheet } from "../module/item/talent-tree-sheet.js";
+import { registerTalentSocket } from "../module/services/talent-coordinator.mjs";
+import { hasEquipmentTalentUpgrades, isManagedTalentItem } from "../module/services/talent-tree-service.mjs";
+import { activeEquipmentAbility, equipmentAbilityOrigin, hasEquipmentAbility, spendEquipmentAbilityCharge, syncEquipmentAbilities } from "../module/services/equipment-ability-service.mjs";
+import { equipmentOnDamageEffects } from "../module/utils/equipment-upgrade-effect.mjs";
 import { migrateLegacyStatusBindingSource, migrateRetiredBundledSources, registerSystemSettings, retireLegacyStatusBindingSources } from "../module/settings.js";
 import { GumPreviewDialog } from "../module/apps/preview-dialog.js";
 import DamageApplicationWindow from './apps/damage-application.js';
@@ -151,7 +159,7 @@ async function syncEquipmentModifierGrantedEffects(item) {
                 skipInstantEffects: true,
                 durationOverride: { isPermanent: true, inCombat: false, _uiMode: "permanent" },
                 actionIds,
-                gumFlags: { equipmentGrant: {
+                gumFlags: { ...talentEffectFlags(item, "modifiers", grant.sourceModifierId), equipmentGrant: {
                     domain: grant.domain,
                     originItemId: item.id,
                     attackType: grant.attackType,
@@ -933,7 +941,7 @@ const add_sub_modifiers = {};
             if ((i.type === 'equipment' || i.system.hasOwnProperty('weight'))) {
                 const weight = i.system.effectiveWeight !== undefined ? i.system.effectiveWeight : (i.system.weight || 0);
                 const quantity = i.system.quantity || 1;
-                const loc = i.system.location;
+                const loc = equipmentLocation(i.system);
                 
                 if ((loc === 'equipped' && !ignoreEquipped) || (loc === 'carried' && !ignoreCarried)) {
                     totalWeight += weight * quantity;
@@ -1082,7 +1090,7 @@ this.system.encumbrance.segment_labels = this.system.encumbrance.level_data.map(
 
         for (let i of this.items) { 
             const hasArmorDR = (i.type === 'equipment')
-                && i.system.location === 'equipped'
+                && equipmentLocation(i.system) === 'equipped'
                 && i.system.dr_locations;
             if (hasArmorDR) {
                 const itemDrLocations = i.system.dr_locations || {};
@@ -1565,11 +1573,25 @@ export async function performGURPSRoll(actor, rollData, extraOptions = {}) {
     } else if (rollData.itemId && actor?.items) {
         sourceItem = actor.items.get(rollData.itemId) || null;
     }
+    const origin = equipmentAbilityOrigin(sourceItem);
+    const granted = origin ? activeEquipmentAbility(sourceItem, actor) : null;
+    if ((origin && !granted) || (!sourceItem && (rollData.itemId || rollData.itemUuid) && ["spell", "power"].includes(rollData.type))) {
+        ui.notifications.warn(game.i18n.localize("GUM.Talents.AbilityUnavailable"));
+        return;
+    }
     let magicConsumptionSession = null;
     if (sourceItem && ["spell", "power"].includes(sourceItem.type) && rollData.type === sourceItem.type) {
-        magicConsumptionSession = await prepareMagicConsumptionSession(sourceItem, actor);
-        if (magicConsumptionSession === null) return;
-        await applyMagicConsumptionTrigger(magicConsumptionSession, actor, "attempt");
+        if (granted?.ability.energy.source === "charges") {
+            if (!await spendEquipmentAbilityCharge(sourceItem, actor)) {
+                ui.notifications.warn(game.i18n.localize("GUM.Talents.AbilityInsufficientCharges"));
+                return;
+            }
+        } else {
+            magicConsumptionSession = await prepareMagicConsumptionSession(sourceItem, actor);
+            if (magicConsumptionSession === null) return;
+            if (origin && !activeEquipmentAbility(sourceItem, actor)) return;
+            await applyMagicConsumptionTrigger(magicConsumptionSession, actor, "attempt");
+        }
     }
     const sourceAttack = sourceItem?.system?.ranged_attacks?.[rollData.attackId];
     const showRapidFireHitCount = game.settings.get("gum", "showRapidFireHitCount") === true;
@@ -2012,6 +2034,7 @@ async function _rollDamageFromChatAction(payload) {
                 sourceItemUuid: item.uuid,
                 sourceWeight: Number(item.system?.weight) || 0,
                 sourceAttackId: attackId || null,
+                sourceAttackMode: attack.mode,
                 sourceAttackType: item.system?.melee_attacks?.[attackId] ? "melee" : "ranged",
                 ammunition: payload.ammunition || null,
                 rapidFire: payload.rapidFire || null
@@ -2062,7 +2085,7 @@ async function _rollDamageFromChatAction(payload) {
 
     const combinedOnDamageEffects = mergeEffects(
         normalizedAttack.generalConditions,
-        item.system?.onDamageEffects,
+        equipmentOnDamageEffects(item.system?.onDamageEffects, normalizedAttack.sourceAttackType, normalizedAttack.sourceAttackMode),
         normalizedAttack.onDamageEffects
     );
 
@@ -3134,7 +3157,7 @@ async function applyActivationEffects(item, actor, outcome, activationOptions = 
     const effectsList = item.system.activationEffects[outcome];
     
     for (const effectData of Object.values(effectsList)) {
-        const effectItem = await fromUuid(effectData.effectUuid);
+        const effectItem = await resolveTalentEffect(item, effectData.effectUuid, `activationEffects.${outcome}`, effectData.id);
         if (effectItem) {
             let finalTargets = [];
             if (effectData.recipient === 'self') {
@@ -3152,13 +3175,14 @@ async function applyActivationEffects(item, actor, outcome, activationOptions = 
                  finalTargets = buildActorEffectTargets(actor);
             }
             // Se o efeito tiver barreira de resistência ativada, disparamos o prompt antes de aplicar.
+            const gumFlags = talentEffectFlags(item, `activationEffects.${outcome}`, effectData.id, effectData.effectUuid);
             const requiresResistance = effectItem.system?.resistanceRoll?.isResisted;
             if (requiresResistance) {
                 for (const targetToken of finalTargets) {
-                    await _promptActivationResistance(effectItem, targetToken, actor, item, effectData.id, activationOptions);
+                    await _promptActivationResistance(effectItem, targetToken, actor, item, effectData.id, { ...activationOptions, gumFlags: { ...activationOptions?.gumFlags, ...gumFlags } });
                 }
             } else {
-                await applySingleEffect(effectItem, finalTargets, { actor: actor, origin: item });
+                await applySingleEffect(effectItem, finalTargets, { actor, origin: item, gumFlags });
             }
         }
     }
@@ -3393,6 +3417,7 @@ export async function applyEffectWithResistance(effectItem, targets, context = {
 // ================================================================== //
 Hooks.once('init', async function() {
     installItemCompendiumExportSourceCompatibility();
+    installTalentDeletionGuard();
     console.log("GUM | Fase 'init': Registrando configurações e fichas."); 
     registerContextMenuCompatibilityHooks({ Hooks, generation: game.release?.generation });
     registerHexOccupancyCanvasLayer(CONFIG);
@@ -3483,6 +3508,10 @@ Hooks.once('init', async function() {
         label: game.i18n.localize("GUM.CompactSheet.Label")
     });
     ItemsCollection.registerSheet("gum", GurpsItemSheet, { makeDefault: true });
+    ItemsCollection.registerSheet("gum", TalentTreeSheet, {
+        types: ["talent_tree"],
+        makeDefault: true
+    });
     ItemsCollection.registerSheet("gum", MoneySourceSheet, {
         types: ["money_source"],
         makeDefault: true,
@@ -3563,6 +3592,7 @@ Hooks.once('init', async function() {
     Hooks.on("createActor", async (actor, options, userId) => {
         if (game.user.id !== userId) return;
         if (actor.type !== "character") return;
+        if (actor.items.some(item => hasEquipmentAbility(item) || equipmentAbilityOrigin(item))) await syncEquipmentAbilities(actor);
 
         if (!actor.getFlag("gum", "useDefaultModifiers")) {
             await actor.setFlag("gum", "useDefaultModifiers", true);
@@ -3648,6 +3678,23 @@ Hooks.once('init', async function() {
         }
     });
 
+    Hooks.on("preCreateItem", (item, data, options) => {
+        if (equipmentAbilityOrigin(item) && (!options.gumEquipmentAbilitySync || !activeEquipmentAbility(item))) {
+            ui.notifications.warn(game.i18n.localize("GUM.Talents.AbilityBelongsToEquipment"));
+            return false;
+        }
+    });
+    Hooks.on("preDeleteItem", (item, options = {}) => {
+        if (!options.gumTalentRevocation && isManagedTalentItem(item)) {
+            ui.notifications.warn(game.i18n.localize("GUM.Talents.RevokeInTree"));
+            return false;
+        }
+        if (!options.gumEquipmentAbilitySync && activeEquipmentAbility(item)) {
+            ui.notifications.warn(game.i18n.localize("GUM.Talents.AbilityBelongsToEquipment"));
+            return false;
+        }
+    });
+
 Hooks.on("createItem", async (item, options, userId) => {
         invalidateHybridItemIndex();
         if (game.user.id === userId && item.type === "effect") {
@@ -3683,9 +3730,15 @@ Hooks.on("createItem", async (item, options, userId) => {
         }
         await syncEquipmentModifierGrantedEffects(item);
         await syncItemStateEffects(item, { assumeInactive: true });
+        if (hasEquipmentAbility(item)) await syncEquipmentAbilities(actor);
     });
 
     Hooks.on("preUpdateItem", (item, changes, options = {}) => {
+        const quantity = changes["system.quantity"] ?? changes.system?.quantity;
+        if (item.type === "equipment" && Number(quantity) > 1 && hasEquipmentTalentUpgrades(item)) {
+            ui.notifications.warn(game.i18n.localize("GUM.Talents.UpgradedEquipmentStack"));
+            return false;
+        }
         if (options.gumSkipResourceChangeEvents || !item.parent) return;
         options.gumResourceChangeEvents = captureItemResourceChanges(item, changes, {
             eventData: options.gumEventData,
@@ -3735,6 +3788,9 @@ Hooks.on("createItem", async (item, options, userId) => {
         if (item.type === "equipment" && hasEquipmentGrantRelevantChange(changes)) {
             await syncEquipmentModifierGrantedEffects(item);
         }
+        if (item.type === "equipment" && (hasEquipmentAbility(item) || actor.items.some(entry => equipmentAbilityOrigin(entry)?.equipmentId === item.id))) {
+            await syncEquipmentAbilities(actor);
+        }
         if (!options.gumStateSync && !options.gumStateToggle) {
             const stateGroupsChanged = foundry.utils.hasProperty(changes, "system.stateEffectGroups")
                 || Object.keys(changes || {}).some(key => key.startsWith("system.stateEffectGroups"));
@@ -3761,6 +3817,7 @@ Hooks.on("createItem", async (item, options, userId) => {
         const actor = item.parent; // Define o ator uma vez
         const deletedItemId = item.id; // ID do item que foi removido
         await removeAllStateEffectsForItem(item);
+        if (hasEquipmentAbility(item)) await syncEquipmentAbilities(actor);
 
         // --- LÓGICA PARA CONDIÇÕES (Sua lógica original) ---
         if (item.type === "condition") {
@@ -3987,6 +4044,7 @@ Hooks.on("renderActorDirectory", (app, html, data) => {
 //  2.1 HOOK DE PRONTO (`ready`)
 // ================================================================== //
 Hooks.once('ready', async function() {
+    registerTalentSocket();
     registerTestRequestSocket();
     registerRollRequestSocket();
     game.socket.on("system.gum", enqueueResistanceSocketResult);
@@ -5645,6 +5703,7 @@ Hooks.on("moveToken", async (token, movement, operation = {}, user) => {
 
 Hooks.on("createToken", async (token, options = {}, userId) => {
     if (game.user.id !== userId || !isActorContextAvailable(token?.actor)) return;
+    if (!token.actorLink && token.actor.items.some(item => hasEquipmentAbility(item) || equipmentAbilityOrigin(item))) await syncEquipmentAbilities(token.actor);
     for (const region of Array.from(token.regions ?? [])) {
         await processConditions(token.actor, buildRegionConditionEvent({
             eventId: foundry.utils.randomID(),
@@ -5973,5 +6032,15 @@ Hooks.once("ready", async () => {
         await reconcileEquipmentModifierGrantedEffects();
     } catch (error) {
         console.error("GUM | Falha ao reconciliar efeitos concedidos por equipamentos.", error);
+    }
+    try {
+        const activeGM = getPrimaryActiveGM();
+        if (!activeGM || activeGM.id === game.user.id) {
+            for (const actor of game.actors) {
+                if (actor.isOwner && actor.items.some(item => hasEquipmentAbility(item) || equipmentAbilityOrigin(item))) await syncEquipmentAbilities(actor);
+            }
+        }
+    } catch (error) {
+        console.error("GUM | Falha ao sincronizar habilidades concedidas por equipamentos.", error);
     }
 });

@@ -59,7 +59,7 @@ test("equipment browser filters regions, exposes counts and searches container c
   assert.match(template, /unless equipmentView\.showEquipped/);
   assert.match(actorSheet, /this\._equipmentViewState \?\?= \{ filter: "all", query: "" \}/);
   assert.match(actorSheet, /context\.equipmentView = \{/);
-  assert.match(actorSheet, /inventoryLocation = system\.stored === true \|\| system\.location === "stored"/);
+  assert.match(actorSheet, /inventoryLocation = equipmentLocation\(system\)/);
   assert.match(actorSheet, /context\.showMoneySources =/);
   assert.match(actorSheet, /moneyPanel\.hidden = filter === "all" && !hasQuery \? false : visibleMoneySources === 0/);
   assert.match(template, /data-money-location="\{\{this\.system\.inventoryLocation\}\}"/);

@@ -1,0 +1,228 @@
+<form class="talent-editor" autocomplete="off">
+  <header class="te-top">
+    <img src="{{item.img}}" alt="">
+    <div class="te-title">
+      <b>{{localize "TYPES.Item.talent_tree"}}</b>
+      <input name="name" value="{{name}}" aria-label="{{localize 'GUM.Talents.Name'}}" {{#if playing}}readonly{{/if}}>
+      <span>{{scopeLabel}}　·　{{modeLabel}}</span>
+    </div>
+    {{#if canEdit}}
+    {{#unless playing}}<button type="button" data-view="settings" aria-expanded="{{settings}}" title="{{localize 'GUM.Talents.EditorSettings'}}"><i class="fas fa-sliders"></i></button>{{/unless}}
+    <button type="button" data-view="play"><i class="fas fa-eye"></i>{{#if playing}}{{localize "GUM.Talents.EditTree"}}{{else}}{{localize "GUM.Talents.Simulate"}}{{/if}}</button>
+    {{/if}}
+  </header>
+  <div class="te-settings" {{#if playing}}hidden{{else}}{{#unless settings}}hidden{{/unless}}{{/if}}>
+    <label>{{localize "GUM.Talents.Scope"}}<select name="scope" {{#unless canChangeScope}}disabled{{/unless}}>{{selectOptions scopes selected=scope}}</select></label>
+    <label>{{localize "GUM.Talents.Mode"}}<select name="mode">{{selectOptions modes selected=system.mode}}</select></label>
+    <label><input type="checkbox" name="selfEnroll" {{checked system.selfEnroll}}> {{localize "GUM.Talents.SelfEnroll"}}</label>
+  </div>
+  <div class="te-nav">
+    {{#if playing}}
+      {{#each budgets}}
+      <label>{{label}} <input type="number" min="0" step="1" value="{{available}}" data-grant="{{key}}"></label>
+      <span>{{localize "GUM.Talents.Invested"}} <strong>{{drafted}}</strong> · {{localize "GUM.Talents.Remaining"}} <strong>{{balance}}</strong></span>
+      {{/each}}
+    {{else}}
+      <button type="button" data-view="list" class="{{#unless map}}current{{/unless}}"><i class="fas fa-list"></i>{{localize "GUM.Talents.Structure"}}</button>
+      <button type="button" data-view="map" class="{{#if map}}current{{/if}}"><i class="fas fa-sitemap"></i>{{localize "GUM.Talents.Map"}}</button>
+      <span class="te-end">{{localize "GUM.Talents.EditorCount" tiers=tiers.length talents=system.nodes.length}}</span>
+    {{/if}}
+  </div>
+  <div class="te-work">
+    <div class="talent-editor-tiers">
+      <div class="{{#if map}}te-map{{else}}te-list{{/if}}">
+        {{#if map}}<canvas aria-hidden="true"></canvas>{{/if}}
+        {{#each tiers}}
+        <section class="{{#if picking}}te-destination{{/if}}" data-talent-drop="{{id}}">
+          <header>
+            {{#unless @root.map}}<button type="button" data-view="fold" data-id="{{id}}" aria-label="{{localize 'GUM.Talents.Tier' number=number}}"><i class="fas {{#if folded}}fa-angle-right{{else}}fa-angle-down{{/if}}"></i></button>{{/unless}}
+            <b>{{localize "GUM.Talents.Tier" number=numeral}}</b>
+            {{#unless @root.map}}<span>· {{nodes.length}}</span>{{/unless}}
+            <label title="{{@root.thresholdLabel}}">{{#unless @root.map}}{{@root.thresholdLabel}}{{else}}<i class="fas fa-unlock"></i>{{/unless}}
+              <input name="threshold-{{id}}" type="number" min="0" step="1" value="{{threshold}}" {{#if @root.playing}}readonly{{/if}}>
+            </label>
+            {{#unless @root.playing}}{{#if @root.canEdit}}
+            <button type="button" data-view="catalog" data-id="{{id}}" title="{{localize 'GUM.Talents.AddFromDirectory'}}"><i class="fas fa-plus"></i></button>
+            {{/if}}{{#unless nodes.length}}
+            <button type="button" data-edit-talent="remove-tier" data-id="{{id}}" title="{{localize 'GUM.Talents.RemoveTier'}}"><i class="fas fa-trash"></i></button>
+            {{/unless}}{{/unless}}
+          </header>
+          <div class="te-nodes" style="--lanes: {{laneSpace}}px" {{#if folded}}hidden{{/if}}>
+          {{#each nodes}}
+            <button type="button" data-view="pick" data-id="{{id}}" data-editor-node="{{id}}" aria-label="{{reward.name}} · {{price}}" data-row="{{row}}" data-connections="{{connections}}"
+              {{#unless @root.playing}}draggable="true"{{/unless}}
+              class="te-card {{state}} {{#if active}}current{{/if}} {{#if retired}}retired{{/if}}" title="{{reward.name}} {{#if reason}}{{#if @root.playing}}· {{reason}}{{/if}}{{/if}}">
+              {{#unless @root.map}}<i class="fas fa-grip-vertical"></i>{{/unless}}
+              <span class="te-icon">
+                <img src="{{reward.img}}" draggable="false" alt="">
+                {{#if badge}}<span class="te-diamond tone-{{tone}}" title="{{group}}"><span>{{badge}}</span></span>{{/if}}
+                {{#if @root.playing}}<i class="te-mark {{#if retired}}fas fa-angles-down{{else if picked}}fas fa-check{{else if blocked}}fas fa-lock{{else}}far fa-circle{{/if}}"></i>{{/if}}
+                {{#if @root.map}}<i class="upgrade-remote fas fa-link" hidden></i>{{/if}}
+              </span>
+              <span class="te-name">{{reward.name}}{{#unless @root.map}}{{#if hasLevel}} <small>{{levelLabel}} {{actualLevel}}</small>{{/if}}{{/unless}}</span>
+              {{#unless @root.map}}
+                {{#if requirements.length}}<span title="{{localize 'GUM.Talents.Prerequisites'}}"><i class="fas fa-arrow-right"></i> {{requirements.length}}</span>{{/if}}
+                {{#if replaces}}<i class="fas fa-angles-down" title="{{localize 'GUM.Talents.Replaces'}}"></i>{{/if}}
+              {{/unless}}
+              <span class="te-price {{#if quantity}}choices{{/if}}" data-price="{{id}}">{{price}}</span>
+            </button>
+          {{else}}
+            {{#unless @root.playing}}<div class="talent-drop-hint">{{@root.dropHint}}</div>{{/unless}}
+          {{/each}}
+          </div>
+        </section>
+        {{/each}}
+      </div>
+      {{#unless playing}}{{#if canEdit}}
+        <button class="te-add" type="button" data-edit-talent="tier"><i class="fas fa-plus"></i>{{localize "GUM.Talents.AddTier"}}</button>
+        {{#if active}}<div class="te-hint">{{dropHint}}</div>{{/if}}
+      {{/if}}{{/unless}}
+    </div>
+    {{#with directory}}
+    <aside class="te-directory">
+      <div class="te-identity">
+        <button type="button" data-view="back" title="{{localize 'GUM.Talents.Back'}}"><i class="fas fa-arrow-left"></i></button>
+        <div><b>{{localize "GUM.Talents.Tier" number=tier.numeral}}</b><strong>{{localize "GUM.Talents.AddFromDirectory"}}</strong></div>
+      </div>
+      <label class="te-query"><i class="fas fa-search"></i><input type="search" placeholder="{{localize 'GUM.Talents.SearchName'}}" aria-label="{{localize 'GUM.Talents.SearchName'}}"></label>
+      {{#if filters.[1]}}
+      <div class="te-filters">
+        <button type="button" data-filter="">{{localize "GUM.Inventory.All"}}</button>
+        {{#each filters}}<button type="button" data-filter="{{type}}">{{label}}</button>{{/each}}
+      </div>
+      {{/if}}
+      <div class="te-results">
+        <small class="te-source-status" role="status" hidden></small>
+        <div class="te-matches"></div>
+        <p class="te-no-match" role="status" hidden>{{localize "GUM.Talents.NoResults"}}</p>
+        <button type="button" class="te-more" hidden>{{localize "GUM.Talents.ShowMore"}}</button>
+      </div>
+      <template>
+        <button type="button" class="te-result">
+          <img alt="" loading="lazy">
+          <span><strong></strong><small></small><span class="te-origin"></span><span class="te-used">{{localize "GUM.Talents.AlreadyInTree"}}</span></span>
+          <i class="fas fa-plus"></i>
+        </button>
+      </template>
+    </aside>
+    {{else}}
+    <aside>
+    {{#with active}}
+      <div class="te-identity"><img src="{{reward.img}}" alt=""><div><b>{{typeName}}</b><strong>{{reward.name}}</strong></div></div>
+      {{#if @root.playing}}
+        <div class="te-status">{{stateLabel}} · {{price}}</div>
+        {{#if reason}}<p>{{reason}}</p>{{/if}}
+        <button type="button" class="te-primary" data-view="toggle" data-id="{{id}}" {{#if blocked}}disabled{{/if}}>{{#if picked}}{{localize "GUM.Talents.RemoveChange" name=reward.name}}{{else}}{{localize "GUM.Talents.TestPick"}}{{/if}}</button>
+      {{else}}
+        <div class="te-pair">
+          <label>{{localize "GUM.Talents.MoveTier"}}<select class="talent-tier-select" name="tier-{{id}}">{{selectOptions @root.tierOptions selected=tierId}}</select></label>
+          {{#if hasLevel}}<label>{{levelLabel}} <input name="level-{{id}}" data-talent-price-field="{{id}}" type="number" {{#if relativeLevel}}step="1"{{else if gearAbility}}min="0" step="any"{{else if @root.equipment}}min="0" step="1"{{else}}step="any"{{/if}} value="{{level}}" placeholder="{{localize 'GUM.Talents.SourceLevel'}}" {{#unless @root.canEdit}}disabled{{/unless}}></label>{{/if}}
+        </div>
+        <div class="te-block">
+          <b>{{localize "GUM.Talents.Mode"}}</b>
+          <span data-cost="{{id}}" aria-live="polite">{{cost}}</span>
+          {{#if @root.mixed}}<label>{{localize "GUM.Talents.PaymentBudget"}} <select name="budget-{{id}}" data-upgrade-budget {{#unless @root.canEdit}}disabled{{/unless}}>{{selectOptions @root.nodeBudgets selected=budget}}</select></label>{{/if}}
+          {{#if usesEffectPoints}}<label>{{localize "GUM.Talents.EffectPoints"}} <input name="points-{{id}}" type="number" min="0" step="1" value="{{effectPoints}}" {{#unless @root.canEdit}}disabled{{/unless}}></label>{{/if}}
+          {{#if usesChoices}}<label>{{localize "GUM.Talents.ChoiceWeight"}} <input name="choices-{{id}}" type="number" min="1" step="1" value="{{choiceWeight}}" {{#unless @root.canEdit}}disabled{{/unless}}></label>{{/if}}
+        </div>
+        {{#if inheritedNames}}<label class="talent-inherit"><input type="checkbox" name="inherit-{{id}}" {{checked inheritEnabled}} {{#unless @root.canEdit}}disabled{{/unless}}> {{localize "GUM.Talents.InheritTrees"}}<small>{{inheritedNames}}</small></label>{{/if}}
+      {{/if}}
+      <div class="te-block">
+        <b>{{localize "GUM.Talents.Prerequisites"}}</b>
+        {{#each links}}
+        <div class="te-link">
+          <button type="button" data-view="pick" data-id="{{id}}"><i class="fas {{#if replacement}}fa-angles-down{{else}}fa-arrow-right{{/if}}"></i>{{name}}</button>
+          {{#if replacement}}<small>{{localize "GUM.Talents.Replaces"}}</small>{{/if}}
+          {{#if @root.playing}}{{#if met}}<i class="fas fa-check"></i>{{/if}}{{else if removable}}
+          <button type="button" data-edit-talent="remove-prerequisite" data-id="{{../id}}" data-prerequisite="{{id}}" title="{{localize 'GUM.Talents.RemovePrerequisite'}}"><i class="fas fa-times"></i></button>
+          {{/if}}
+        </div>
+        {{else}}<span>{{localize "GUM.Talents.NoPrerequisites"}}</span>{{/each}}
+        {{#unless @root.playing}}{{#if hasAlternatives}}
+        <select data-add-prerequisite="{{id}}" aria-label="{{localize 'GUM.Talents.AddPrerequisite'}}">{{selectOptions alternatives blank=(localize 'GUM.Talents.AddPrerequisite')}}</select>
+        {{/if}}{{/unless}}
+      </div>
+      {{#unless @root.playing}}
+        <div class="te-block">
+          <b>{{localize "GUM.Talents.Relationships"}}</b>
+          <div class="talent-editor-effect-fields">
+          {{#if equipmentModifier}}
+            <label>{{localize "GUM.Talents.ReplacesTalent"}}
+              <select name="replaces-{{id}}" data-talent-replacement {{#unless @root.canEdit}}disabled{{/unless}}>{{selectOptions replacementOptions selected=replaces blank=(localize 'GUM.Talents.NoTalentReplacement')}}</select>
+            </label>
+          {{/if}}
+          <label>{{localize "GUM.Talents.ExclusiveGroup"}}
+            <input type="text" list="groups-{{id}}" name="exclusive-{{id}}" value="{{exclusiveGroup}}" title="{{localize 'GUM.Talents.ExclusiveGroupHint'}}" {{#unless @root.canEdit}}disabled{{/unless}}>
+            <datalist id="groups-{{id}}">{{#each @root.groups}}<option value="{{this}}"></option>{{/each}}</datalist>
+          </label>
+        </div>
+        {{#if usesEnergy}}
+          <div class="talent-editor-effect-fields">
+            <label>{{localize "GUM.Talents.AbilityEnergy"}} <select name="energy-source-{{id}}" data-upgrade-energy-source {{#unless @root.canEdit}}disabled{{/unless}}>{{selectOptions @root.energySources selected=energy.source}}</select></label>
+            {{#if fixedEnergy}}<label>{{localize "GUM.Talents.AbilityEnergyCost"}} <input name="energy-cost-{{id}}" type="number" min="1" step="1" value="{{energy.cost}}" {{#unless @root.canEdit}}disabled{{/unless}}></label>{{/if}}
+          </div>
+        {{/if}}
+        {{#if traitModifier}}
+          <div class="talent-editor-effect-fields">
+            <div class="talent-drop-hint" data-trait-effect-drop="{{id}}">
+              {{#if linkedEffect}}{{linkedEffect.name}}{{else}}{{localize "GUM.Talents.TraitLinkedEffectDrop"}}{{/if}}
+            </div>
+            {{#if linkedEffect}}{{#if @root.canEdit}}
+            <button class="talent-icon-button" type="button" data-edit-talent="remove-linked-effect" data-id="{{id}}" title="{{localize 'GUM.Talents.RemoveLinkedEffect'}}" aria-label="{{localize 'GUM.Talents.RemoveLinkedEffect'}}"><i class="fas fa-times"></i></button>
+            {{/if}}{{/if}}
+          </div>
+        {{/if}}
+        {{#if showEffectTrigger}}
+          <div class="talent-editor-effect-fields">
+            <label>{{localize "GUM.Talents.UpgradeActivation"}}
+              <select name="effect-trigger-{{id}}" data-upgrade-effect-trigger {{#unless @root.canEdit}}disabled{{/unless}}>{{selectOptions @root.effectTriggers selected=effect.trigger}}</select>
+            </label>
+            {{#if activationTrigger}}
+              <label>{{localize "GUM.ItemEffects.Recipient"}}
+                <select name="effect-recipient-{{id}}" {{#unless @root.canEdit}}disabled{{/unless}}>{{selectOptions @root.effectRecipients selected=effect.recipient}}</select>
+              </label>
+            {{/if}}
+            {{#if damageTrigger}}
+              <label>{{localize "GUM.Talents.UpgradeAttackScope"}}
+                <select name="effect-attack-{{id}}" {{#unless @root.canEdit}}disabled{{/unless}}>{{selectOptions @root.attackTypes selected=effect.attackType}}</select>
+              </label>
+              <label>{{localize "GUM.Talents.UpgradeAttackMode"}} <input type="text" name="effect-mode-{{id}}" value="{{effect.attackMode}}" placeholder="{{localize 'GUM.Talents.UpgradeAnyAttackMode'}}" {{#unless @root.canEdit}}disabled{{/unless}}></label>
+              <label>{{localize "GUM.ItemEffects.Injury"}} <input type="number" name="effect-injury-{{id}}" min="0" step="1" value="{{effect.minInjury}}" {{#unless @root.canEdit}}disabled{{/unless}}></label>
+              <label>{{localize "GUM.ItemEffects.Chance"}} (%) <input type="number" name="effect-chance-{{id}}" min="0" max="100" step="1" value="{{effect.chance}}" {{#unless @root.canEdit}}disabled{{/unless}}></label>
+            {{/if}}
+          </div>
+        {{/if}}
+        </div>
+      {{else if group}}<div class="te-block"><b>{{localize "GUM.Talents.ExclusiveGroup"}}</b>{{group}}</div>{{/unless}}
+      {{#if unlocks.length}}
+        <div class="te-block"><b>{{localize "GUM.Talents.Unlocks"}}</b>
+          {{#each unlocks}}<button type="button" data-view="pick" data-id="{{id}}"><i class="fas {{#if replacesActive}}fa-angles-down{{else}}fa-arrow-right{{/if}}"></i>{{name}}</button>{{/each}}
+        </div>
+      {{/if}}
+      {{#unless @root.playing}}{{#if @root.canEdit}}
+      <div class="te-actions">
+        {{#if sourceUuid}}<button type="button" data-edit-talent="refresh" data-id="{{id}}" title="{{localize 'GUM.Talents.RefreshReward'}}"><i class="fas fa-rotate"></i></button>{{/if}}
+        <button type="button" data-edit-talent="duplicate" data-id="{{id}}"><i class="fas fa-copy"></i>{{localize "GUM.Talents.Duplicate"}}</button>
+        <button type="button" data-edit-talent="remove-node" data-id="{{id}}" title="{{localize 'GUM.Talents.RemoveTalent'}}"><i class="fas fa-trash"></i></button>
+      </div>
+      {{/if}}{{/unless}}
+    {{else}}
+      <div class="te-empty"><i class="fas fa-sitemap"></i>{{dropHint}}</div>
+    {{/with}}
+    </aside>
+    {{/with}}
+  </div>
+  {{#if canEdit}}
+  <footer>
+    {{#if playing}}
+      <span>{{localize "GUM.Talents.Sandbox"}}</span>
+      <button type="button" data-view="reset">{{localize "GUM.Talents.Discard"}}</button>
+    {{else}}
+      <button class="te-undo" type="button" data-view="undo" title="{{localize 'GUM.Talents.Undo'}}" {{#unless dirty}}disabled{{/unless}}><i class="fas fa-undo"></i></button>
+      <span class="te-changes">{{#if dirty}}{{localize "GUM.Talents.PendingChanges"}}{{else}}{{localize "GUM.Talents.NoChanges"}}{{/if}}</span>
+      <button type="button" data-edit-talent="validate"><i class="fas fa-shield"></i>{{localize "GUM.Talents.CheckRules"}}</button>
+      <button type="submit" class="te-primary"><i class="fas fa-save"></i>{{localize "GUM.Talents.SaveTree"}}</button>
+    {{/if}}
+  </footer>
+  {{/if}}
+</form>
