@@ -6,7 +6,7 @@
 
 Uma ferramenta não oficial para criar personagens, conduzir combates e administrar campanhas de GURPS no Foundry VTT.
 
-![Versão](https://img.shields.io/badge/versão-1.6.35-beta-8a7d5f)
+![Versão](https://img.shields.io/badge/versão-1.7.0--beta-8a7d5f)
 ![Foundry VTT](https://img.shields.io/badge/Foundry_VTT-13–14-8a7d5f)
 ![Status](https://img.shields.io/badge/status-beta_funcional-4f6b58)
 ![Idiomas](https://img.shields.io/badge/idiomas-PT--BR_%7C_EN-596878)
@@ -21,7 +21,7 @@ No Foundry VTT, acesse **Game Systems → Install System**, cole a URL abaixo no
 https://raw.githubusercontent.com/V3-code/GUM/master/system.json
 ```
 
-As novas versões serão detectadas pelo próprio Foundry. Se preferir, você também pode baixar o pacote da [versão v1.6.35-beta](https://github.com/V3-code/GUM/releases/tag/v1.6.35-beta).
+As novas versões serão detectadas pelo próprio Foundry. Se preferir, você também pode [baixar o pacote v1.7.0-beta](https://github.com/V3-code/GUM/releases/download/v1.7.0-beta/gum.zip) ou consultar as [notas da versão](https://github.com/V3-code/GUM/releases/tag/v1.7.0-beta).
 
 ## O que o GUM oferece
 
@@ -64,7 +64,7 @@ https://github.com/V3-code/GUM-Animations/releases/latest/download/module.json
 
 | Informação | Estado atual |
 | --- | --- |
-| Versão do GUM | 1.6.35-beta |
+| Versão do GUM | 1.7.0-beta |
 | Foundry VTT mínimo | 13 |
 | Foundry VTT verificado | 14 |
 | Idiomas da interface | Português (Brasil) e inglês |
@@ -72,6 +72,7 @@ https://github.com/V3-code/GUM-Animations/releases/latest/download/module.json
 
 ## Documentação e suporte
 
+- [Árvores de talentos (PT-BR)](docs/talent-trees.pt-BR.md) · [Talent trees (English)](docs/talent-trees.md)
 - [Histórico de alterações](CHANGELOG.md)
 - [Manual de solicitação de testes](docs/test-request-manual.md)
 - [Expressões de valor de Efeitos e Modificadores do Mestre](docs/effect-value-expressions.md)

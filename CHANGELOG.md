@@ -4,12 +4,15 @@ Todas as mudanças relevantes deste projeto serão documentadas neste arquivo.
 
 O formato segue uma adaptação de [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e usa [SemVer](https://semver.org/lang/pt-BR/).
 
-## [Não lançado]
+## [1.7.0-beta] - 2026-12-18
 
 ### Added
 
-- Árvores de talentos para personagens, equipamentos, vantagens, desvantagens, poderes e magias, com editor, simulação, busca por fontes e administração pelo mestre.
+- Árvores de talentos para personagens, equipamentos, vantagens, desvantagens, poderes e magias, com editor, simulação e administração pelo mestre.
 - Orçamentos de pontos e escolhas, pré-requisitos, grupos exclusivos, substituição de modificadores de equipamento e indicação da origem das aquisições.
+- Busca no diretório e nos compêndios selecionados em Configuração de Fontes, com filtros por tipo de árvore e de item.
+- Ferramentas para comparar versões, verificar vínculos, reparar aquisições, reiniciar investimentos e desvincular árvores.
+- Coordenação das compras e edições entre clientes para evitar conflitos entre mestre e jogador.
 
 ### Fixed
 

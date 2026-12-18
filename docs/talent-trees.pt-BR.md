@@ -1,5 +1,7 @@
 # Árvores de talentos
 
+[English](talent-trees.md)
+
 Uma árvore define as opções de progressão. Cada personagem ou item vinculado mantém seus próprios saldos e aquisições. O mestre pode reutilizar a mesma árvore em várias fichas.
 
 ## Montar uma árvore
