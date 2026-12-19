@@ -1,4 +1,6 @@
+import { pendingBadge } from "../utils/temporal-indicators.mjs";
 import { GMModifierBrowser } from "./gm-modifier-browser.js";
+import { openTimePassage } from "./time-passage.js";
 import { GMMacroBrowser } from "./gm-macro-browser.js";
 import { GMRollTableBrowser } from "./gm-roll-table-browser.js";
 import { EffectBrowser } from "./effect-browser.js";
@@ -75,7 +77,49 @@ export class GumGMScreen extends Application {
         Hooks.on("targetToken", this._onTargetToken);
     }
 
+    _showTemporalCount(html) {
+        const button = html.find(".gm-time-passage");
+        const badge = this._temporalBadge;
+        const title = game.i18n.localize("GUM.Passage.Title") + (badge ? "\n" + badge.hint : "");
+        button.attr({title, "aria-label":title});
+        button.find(".gm-time-pending").text(badge?.text ?? "").prop("hidden", !badge);
+    }
+
+    _watchTemporalCount(html) {
+        if (!this._temporalHooks) {
+            const read = () => pendingBadge(game.gum?.temporal?.pending() ?? []);
+            this._temporalBadge = read();
+            this._temporalHooks = [];
+            const schedule = () => {
+                clearTimeout(this._temporalTimer);
+                this._temporalTimer = setTimeout(() => {
+                    if (!this.rendered) return;
+                    this._temporalBadge = read();
+                    this._showTemporalCount(this.element);
+                }, 180);
+            };
+            const watch = (event, fn) => this._temporalHooks.push([event, Hooks.on(event, fn)]);
+            for (const type of ["Actor","Token","Scene","Item"]) {
+                watch("create" + type, schedule);
+                watch("delete" + type, schedule);
+            }
+            watch("updateActor", (_actor, changes, options) => {
+                if (options?.gumClockOnly || changes.flags || changes.items || changes.system
+                    || Object.keys(changes).some(key => key.startsWith("flags.gum.temporal"))) schedule();
+            });
+            watch("updateToken", (_token, changes) => {
+                if (changes.delta || "actorId" in changes || "actorLink" in changes) schedule();
+            });
+            watch("updateItem", schedule);
+            watch("canvasReady", schedule);
+        }
+        this._showTemporalCount(html);
+    }
+
     async close(options = {}) {
+        clearTimeout(this._temporalTimer);
+        for (const [event, id] of this._temporalHooks ?? []) Hooks.off(event, id);
+        this._temporalHooks = null;
         Hooks.off("targetToken", this._onTargetToken);
         this.layoutEditMode = false;
         return super.close(options);
@@ -461,6 +505,7 @@ async getData() {
     
 activateListeners(html) {
         super.activateListeners(html);
+        this._watchTemporalCount(html);
         this._activateLayoutEditor(html);
         html.on('keydown.gm-layout-editor', ev => {
             if (ev.key !== 'Escape' || !this.layoutEditMode) return;
@@ -472,6 +517,9 @@ activateListeners(html) {
             if (!['Enter', ' '].includes(ev.key)) return;
             ev.preventDefault();
             $(ev.currentTarget).trigger('click');
+        });
+        html.find('.gm-time-passage').click(() => {
+            if (!this.layoutEditMode) openTimePassage();
         });
         html.find('.gm-request-test').click(event => {
             event.preventDefault();

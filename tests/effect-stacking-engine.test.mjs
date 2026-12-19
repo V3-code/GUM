@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createGumApi } from "../module/api/gum-api.mjs";
+import { createGumEffectRegionBehaviorType } from "../module/integrations/scene-effect-integration.mjs";
 
 const clone = value => structuredClone(value);
 const getPath = (target, path) => path.split(".").reduce((value, part) => value?.[part], target);
@@ -118,6 +120,62 @@ const attributeAction = (value = 1) => ({
   value,
   value_mode: "fixed",
   attribute_chat_visibility: "none"
+});
+
+test("manual region applies damage, resource and persistent actions to the event token", async t => {
+  const previous = { game, ChatMessage, Hooks:globalThis.Hooks, Roll };
+  t.after(() => Object.assign(globalThis, previous));
+  const actor = makeActor();
+  const token = { documentName:"Token", id:"victim", uuid:"Scene.test.Token.victim", actor };
+  const effect = Object.assign(makeEffect("unique", [
+    { id:"trap", type:"damage_roll", damage_formula:"1d6", damage_type:"cor" },
+    { id:"heal", type:"resource_change", category:"hp", value:1, chat_notice:false },
+    attributeAction(2)
+  ]), { documentName:"Item", type:"effect" });
+  const messages = [];
+  globalThis.ChatMessage = { ...ChatMessage, create:async data => { messages.push(data); return data; } };
+  globalThis.Hooks = { callAll() {} };
+  globalThis.Roll = class extends previous.Roll {
+    constructor(formula) {
+      super(formula);
+      if (formula === "1d6") this.total = 4;
+      this.dice = [{results:[{result:this.total}]}];
+    }
+  };
+  globalThis.game = { ...game, release:{generation:14}, user:{id:"gm",isGM:true},
+    users:[{id:"gm",isGM:true,active:true}], i18n:{localize:key=>key}, gum:{} };
+  // Use the non-resisted branch of the public API with the real effect engine.
+  game.gum.api = createGumApi({
+    resolveUuid:async uuid => uuid === effect.uuid ? effect : null,
+    dependencies:{applyEffectWithResistance:applySingleEffect}
+  });
+  const Behavior = createGumEffectRegionBehaviorType({
+    foundryRef:{data:{regionBehaviors:{RegionBehaviorType:class {}}}},
+    constRef:{REGION_EVENTS:{TOKEN_ENTER:"tokenEnter", TOKEN_TURN_START:"tokenTurnStart"}}
+  });
+  const behavior = Object.assign(new Behavior(), {
+    region:{uuid:"Scene.test.Region.trap"}, effectUuid:effect.uuid,
+    sourceTokenUuid:null, instantTrigger:"on_enter", actionIds:new Set()
+  });
+  const event = {name:"tokenEnter",data:{token},user:{isSelf:true}};
+  const result = await behavior._handleRegionEvent(event);
+  assert.equal(result?.targets[0].actor,actor);
+  assert.equal(messages.length,1);
+  assert.equal(messages[0].rolls[0].total,4);
+  assert.match(messages[0].content,/apply-damage-button/);
+  assert.match(messages[0].content,/Scene\.test\.Token\.victim/);
+  assert.equal(actor.system.attributes.hp.value,11);
+  assert.equal(actor.effects.length,1);
+  assert.equal(actor.effects[0].flags.gum.sceneTrigger.sourceUuid,behavior.region.uuid);
+  behavior.actionIds = new Set(["trap"]);
+  await behavior._handleRegionEvent({...event,name:"tokenTurnStart"});
+  assert.equal(messages.length,2);
+  assert.equal(actor.system.attributes.hp.value,11);
+  await behavior._handleRegionEvent({...event,user:{id:"player",isSelf:false}});
+  assert.equal(messages.length,3, "active GM handles player moves");
+  game.user = {id:"player",isGM:false};
+  await behavior._handleRegionEvent({...event,user:{id:"player",isSelf:true}});
+  assert.equal(messages.length,3, "mover does not also roll");
 });
 
 test("unique deduplica persistentes diretos, mas repete ações pontuais", async () => {
@@ -339,4 +397,80 @@ test("aplicações unique concorrentes são serializadas", async () => {
     applySingleEffect(effect, [{ actor }])
   ]);
   assert.equal(actor.effects.length, 1);
+});
+
+test("region lifetimes survive overlaps and rapid exits without losing instant policies", async t => {
+  const previous = globalThis.game;
+  t.after(() => globalThis.game = previous);
+  const actor = makeActor({createDelay:5});
+  const token = {documentName:"Token",uuid:"Scene.s.Token.a",actor};
+  const effect = Object.assign(makeEffect("unique",[
+    attributeAction(2), {id:"heal",type:"resource_change",category:"hp",value:1,chat_notice:false}
+  ]), {type:"effect",documentName:"Item"});
+  const gm = {id:"gm",isGM:true,active:true};
+  globalThis.game = {...previous, user:gm, users:[gm], gum:{api:createGumApi({
+    resolveUuid:async () => effect, dependencies:{applyEffectWithResistance:applySingleEffect}
+  })}};
+  const Behavior = createGumEffectRegionBehaviorType({
+    foundryRef:{data:{regionBehaviors:{RegionBehaviorType:class {}}}},
+    constRef:{REGION_EVENTS:{TOKEN_ENTER:"tokenEnter",TOKEN_EXIT:"tokenExit",TOKEN_MOVE_IN:"tokenMoveIn",
+      TOKEN_MOVE_OUT:"tokenMoveOut",TOKEN_TURN_START:"tokenTurnStart",TOKEN_TURN_END:"tokenTurnEnd"}}
+  });
+  const make = id => Object.assign(new Behavior(),{
+    parent:{uuid:"Region.r.RegionBehavior."+id},region:{uuid:"Region.r", tokens:new Set()},
+    effectUuid:effect.uuid,events:new Set(["tokenEnter","tokenMoveIn","tokenExit","tokenMoveOut"]),
+    removeOnExit:true,instantPolicy:"event"
+  });
+  const a = make("a"), b = make("b");
+  const fire = (behavior,name,movement={}) => behavior._handleRegionEvent({name,data:{token,movement}});
+  const movement = {};
+  await Promise.all([fire(a,"tokenEnter",movement),fire(b,"tokenEnter",movement),fire(a,"tokenMoveIn",movement)]);
+  assert.equal(actor.system.attributes.hp.value,11);
+  assert.equal(actor.effects.length,1);
+  assert.deepEqual(actor.effects[0].flags.gum.dynamicRegionGrant.sourceUuids,[a.parent.uuid,b.parent.uuid]);
+  await Promise.all([fire(a,"tokenExit"),fire(b,"tokenExit")]);
+  assert.equal(actor.effects.length,0);
+  await Promise.all([fire(a,"tokenEnter"),fire(a,"tokenExit")]);
+  assert.equal(actor.effects.length,0);
+  assert.equal(actor.system.attributes.hp.value,12);
+  game.combat = {id:"combat",started:true,round:2,turn:0};
+  a.instantPolicy = b.instantPolicy = "turn";
+  await fire(a,"tokenEnter");
+  await fire(b,"tokenTurnStart");
+  await fire(a,"tokenTurnEnd");
+  assert.equal(actor.system.attributes.hp.value,13);
+  game.combat.turn++;
+  await fire(b,"tokenTurnStart");
+  assert.equal(actor.system.attributes.hp.value,14);
+  await fire(b,"tokenExit");
+  a.region.tokens.add({...token,uuid:"Scene.s.Token.linked"});
+  await fire(a,"tokenExit");
+  assert.equal(actor.effects.length,1);
+  a.region.tokens.clear();
+  await fire(a,"tokenExit");
+  assert.equal(actor.effects.length,0);
+});
+
+test("periodic effects use the original narrative in formulas and give macros an isolated event",async t=>{
+  const actor=makeActor();
+  const old=game.macros;
+  t.after(()=>{game.macros=old;});
+  const received=[];
+  game.macros={getName:()=>({execute:async scope=>{
+    received.push(scope.eventData.worldTime);
+    scope.eventData.context.tags.length=0;
+  }})};
+  const eventData={reason:"periodicInterval",worldTime:7200,components:{hour:2},
+    context:{activity:"rest",tags:["solo natural"]}};
+  const effect=makeEffect("unique",[
+    {id:"m",type:"macro",value:"Record"},
+    {id:"hp",type:"resource_change",category:"hp",chat_notice:false,
+      value:'eventData.context.tags.includes("solo natural") ? eventData.components.hour : 0'},
+    attributeAction('se(atividade("rest"), 3, 1)')
+  ]);
+  await applySingleEffect(effect,[{actor}],{actor,origin:effect,eventData,source:"condition"});
+  assert.deepEqual(received,[7200]);
+  assert.equal(actor.system.attributes.hp.value,12);
+  assert.deepEqual(eventData.context.tags,["solo natural"]);
+  assert.equal(Number(actor.effects[0].changes[0].value),3);
 });

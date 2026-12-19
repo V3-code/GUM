@@ -1,0 +1,68 @@
+<section class="gum-region-form scrollable">
+  <div class="gr-heading">
+    <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+    <div>
+      <strong>{{#if managed}}{{localize "GUM.SceneEffects.Region.Managed"}}{{else}}{{localize "GUM.SceneEffects.Region.Manual"}}{{/if}}</strong>
+      <p>{{#if managed}}{{localize "GUM.SceneEffects.Region.ManagedHint"}}{{else}}{{localize "GUM.SceneEffects.Region.ManualHint"}}{{/if}}</p>
+    </div>
+  </div>
+  <div class="gr-identity">
+    <label><span>{{localize "GUM.SceneEffects.Region.Name"}}</span>
+      {{formInput identity.name name="name" value=source.name}}
+    </label>
+    <label class="gr-disabled">{{formInput identity.disabled name="disabled" value=source.disabled}}
+      {{localize "GUM.SceneEffects.Region.Disabled"}}
+    </label>
+  </div>
+  {{#if managed}}
+  <dl class="gr-settings">
+    <dt>{{localize "GUM.SceneEffects.Region.EffectLabel"}}</dt><dd>{{effectName}}</dd>
+    {{#each settings}}
+    <dt>{{label}}</dt><dd>{{value}}</dd>
+    {{/each}}
+    <dt>{{localize "GUM.SceneEffects.Region.EventLabel"}}</dt><dd>{{eventNames}}</dd>
+  </dl>
+  {{else}}
+  <div class="gr-binding" data-bound="{{#if source.system.effectUuid}}true{{else}}false{{/if}}">
+    <input type="hidden" name="system.effectUuid" value="{{source.system.effectUuid}}">
+    <div class="gr-caption">{{localize "GUM.SceneEffects.Region.EffectLabel"}}</div>
+    <div class="gr-link">
+      <div class="gr-slot">
+        <span class="gr-empty"><i class="fa-solid fa-file-import"></i> {{localize "GUM.SceneEffects.Region.Drop"}}</span>
+        <button type="button" class="gr-preview" title="{{localize 'GUM.SceneEffects.Region.Preview'}}">
+          <img class="gr-image" src="{{effectImage}}" alt=""><span class="gr-title">{{effectName}}</span>
+        </button>
+        <button type="button" class="gr-open" title="{{localize 'GUM.SceneEffects.Region.Open'}}"><i class="fa-solid fa-arrow-up-right-from-square"></i></button>
+        <button type="button" class="gr-clear" title="{{localize 'GUM.SceneEffects.Region.Clear'}}"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <button type="button" data-action="browseEffect">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <span class="gr-browse-label">{{#if source.system.effectUuid}}{{localize "GUM.SceneEffects.Region.Replace"}}{{else}}{{localize "GUM.SceneEffects.Region.Find"}}{{/if}}</span>
+      </button>
+    </div>
+    <details><summary>UUID</summary>
+      <div class="gr-link"><input type="text" class="gr-uuid" aria-label="UUID" placeholder="Item.…" value="{{source.system.effectUuid}}">
+        <button type="button" class="gr-accept">{{localize "GUM.SceneEffects.Region.Link"}}</button>
+      </div>
+    </details>
+    {{#if filtered}}<p class="gr-warning">{{localize "GUM.SceneEffects.Region.Filtered"}}</p>{{/if}}
+  </div>
+  <div class="gr-events">
+    <div class="gr-caption">{{localize "GUM.SceneEffects.Region.EventLabel"}}</div>
+    {{formInput behaviorFields.events name="system.events" value=source.system.events options=eventChoices type="checkboxes"}}
+    <p class="gr-no-events"><i class="fa-solid fa-circle-info"></i> {{localize "GUM.SceneEffects.Region.NoEvents"}}</p>
+    <p class="gr-overlap">{{localize "GUM.SceneEffects.Region.Overlap"}}</p>
+  </div>
+  <div class="gr-policy">
+    <div class="gr-caption">{{localize "GUM.SceneEffects.Region.instantPolicy"}}</div>
+    <select aria-label="{{localize 'GUM.SceneEffects.Region.instantPolicy'}}" name="system.instantPolicy">
+      {{#each policies}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+    </select>
+    <p>{{localize "GUM.SceneEffects.Region.PolicyHint"}}</p>
+    <label class="gr-duration"><input type="checkbox" name="system.removeOnExit" {{#if source.system.removeOnExit}}checked{{/if}}>
+      {{localize "GUM.SceneEffects.Region.WhileInside"}}
+    </label>
+    <p>{{localize "GUM.SceneEffects.Region.WhileHint"}}</p>
+  </div>
+  {{/if}}
+</section>

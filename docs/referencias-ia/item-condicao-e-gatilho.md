@@ -380,6 +380,12 @@ Emitido quando o relógio mundial do Foundry muda. A avaliação alcança Actors
 | `eventData.delta` | Variação em segundos. |
 | `eventData.components` | Componentes de calendário fornecidos pelo Foundry. |
 
+### 13.4 Intervalos periódicos
+
+Para uma Condição que deve executar uma vez por intervalo completo, configure **Intervalo periódico** na aba **Gatilho**. Um pulso comum do relógio informa o salto inteiro. Uma Condição periódica com efeitos vinculados recebe um evento por ocorrência, com `eventData.reason === "periodicInterval"`, `eventData.intervalSeconds`, `eventData.context.activity` e `eventData.context.tags`. O campo `eventData.timeKnown` indica se o instante original foi preservado.
+
+Use recuperação simples para restaurar uma quantidade fixa de PV ou PF sem expressão e sem efeitos vinculados. Consulte o [guia do motor temporal](../motor-temporal.pt-BR.md) para regras de contexto, limites e revisão.
+
 ## 14. Gatilhos úteis completos
 
 As expressões desta seção são exemplos neutros da estrutura do sistema. Substitua apenas IDs e parâmetros indicados.
@@ -603,7 +609,7 @@ eventData?.type === "resource_change" && eventData?.resourceKind === "equipment-
 - Objetos do Foundry podem mudar entre versões. Prefira os caminhos e payloads normalizados documentados aqui.
 - Eventos globais são deduplicados e, no combate, coordenados pelo Mestre ativo primário; não tente implementar autoridade dentro da expressão.
 - Uma Condição incorporada num Actor mundial afeta esse Actor. Não use estado local de interface, seleção do usuário ou `canvas` como base de uma regra persistente.
-- Movimento, Regiões, cena e tempo ainda não possuem contrato reativo neste documento.
+- Consulte a seção 13 para eventos de Região, cena e tempo mundial.
 
 ## 19. Checklist para a IA
 

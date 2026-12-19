@@ -9456,3 +9456,215 @@ color:#121114;
   }
 
 }
+
+.gum.condition-sheet .gum-period {
+  background: rgb(12 15 19 / 40%);
+  border-radius: 6px;
+  padding: 12px 14px;
+  margin: 8px 0 12px;
+  font: 12px/1.45 Roboto, sans-serif;
+  color: #e3e7ea;
+}
+.gum.condition-sheet .gum-period p { margin: 4px 0; }
+.gum.condition-sheet .gum-period small, .gum.condition-sheet .gum-period-note {
+  color: #b7c3ce;
+  font-size: 12px;
+}
+.gum.condition-sheet .gum-period i, .gum.condition-sheet .gum-period-note i { color: #e6bf83; }
+
+/* Periodic trigger editor */
+.gum.sheet.item.condition-sheet .periodic-panel {
+  --period-gold:#e7be7b;
+  --period-muted:#b8c1cb;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:0;
+  padding:0;
+  background:#191c21;
+  border:0;
+  box-shadow:none;
+  color:#f3f0ea;
+  font:13px/1.4 Roboto,"Segoe UI",sans-serif;
+  container-type:inline-size;
+}
+.gum.condition-sheet .periodic-panel > * { min-width:0; box-sizing:border-box; }
+.gum.condition-sheet .period-heading {
+  display:flex; align-items:center; gap:12px; flex:1 1 220px; padding:14px 18px;
+}
+.gum.condition-sheet .period-heading svg { width:28px; height:38px; color:var(--period-gold); }
+.gum.sheet.item.condition-sheet .period-heading h4 {
+  margin:2px 0 0; border:0; font:600 18px/1.25 Roboto,sans-serif; color:#f3f0ea; letter-spacing:-.3px;
+}
+.gum.condition-sheet .period-mode { flex:0 1 235px; padding:10px 18px; }
+.gum.sheet.item.condition-sheet .period-mode .effect-label { display:none; }
+.gum.condition-sheet .period-caption,
+.gum.condition-sheet .periodic-panel .gum-period-fields label,
+.gum.sheet.item.condition-sheet .periodic-panel .condition-input-area .effect-label {
+  color:var(--period-gold); font:650 10.5px/1.35 Roboto,sans-serif; text-transform:uppercase; letter-spacing:1px;
+}
+.gum.sheet.item.condition-sheet .periodic-panel :is(select,input:not([type=checkbox]),textarea) {
+  width:100%; min-width:0; margin:0; padding:0 9px; height:32px; box-sizing:border-box;
+  border:1px solid transparent; border-radius:5px; background:#2c3139; color:#f3f1ed;
+  box-shadow:none; font:400 13px/1.35 Roboto,sans-serif; letter-spacing:normal; text-transform:none;
+  text-overflow:ellipsis; color-scheme:dark;
+}
+.gum.sheet.item.condition-sheet .periodic-panel select option { color:#f3f1ed; background:#252931; }
+.gum.sheet.item.condition-sheet .periodic-panel input::placeholder { color:#abb2bb; }
+.gum.sheet.item.condition-sheet .periodic-panel input[type=number] { text-align:center; font-weight:600; }
+.gum.sheet.item.condition-sheet .periodic-panel :is(select,input,textarea,button,summary):focus-visible {
+  outline:1px solid var(--period-gold); outline-offset:1px;
+}
+.gum.condition-sheet .periodic-panel .gum-period { flex:1 0 100%; padding:0; margin:0; background:#202329; }
+.gum.condition-sheet .gum-period-fields {
+  display:grid; grid-template-columns: .75fr 1.3fr 2.6fr; gap:10px; padding:15px 18px 0;
+}
+.gum.condition-sheet .gum-period-fields.with-amount { grid-template-columns:1fr 1.4fr 1.8fr 1fr; }
+.gum.condition-sheet :is(.gum-period-fields,.gum-rule-grid) label {
+  min-width:0; display:grid; gap:5px; align-content:end; font:500 12px/1.35 Roboto,sans-serif; color:#dfe3ea;
+}
+.gum.condition-sheet .periodic-panel .gum-period :is(p,small) {
+  margin:0; color:var(--period-muted); font:12px/1.45 Roboto,sans-serif;
+}
+
+.gum.condition-sheet .gum-narrative-rules { background:#181b20; border-block:1px solid #ffffff12; }
+.gum.condition-sheet .gum-narrative-rules summary {
+  display:flex; align-items:center; gap:9px; padding:12px 18px; cursor:pointer;
+  font-weight:600; color:var(--period-gold); list-style:none;
+}
+.gum.condition-sheet .gum-narrative-rules summary span { flex:1; }
+.gum.condition-sheet .gum-narrative-rules summary:hover { background:#ffffff06; }
+.gum.condition-sheet .gum-narrative-rules[open] .fa-chevron-down { transform:rotate(180deg); }
+.gum.condition-sheet .period-context { padding:0 18px 13px; }
+.gum.condition-sheet .gum-activities { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin:8px 0 14px; }
+.gum.condition-sheet .gum-activities label {
+  display:inline-flex; align-items:center; gap:4px; padding:4px 7px; border-radius:16px;
+  cursor:pointer; color:#c6cdd5; background:#292e35; font-size:11.5px;
+}
+.gum.condition-sheet .gum-activities label:has(:checked) { background:#433828; color:#ffda9c; }
+.gum.sheet.item.condition-sheet .gum-activities input[type=checkbox] {
+  width:14px; height:14px; margin:0; flex:none; accent-color:#e7be7b; color-scheme:dark;
+}
+.gum.condition-sheet .gum-rule-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:11px; margin-bottom:8px; }
+.gum.condition-sheet .period-meter { padding:0 18px 12px; color:#83d9bd; font-size:12px; }
+.gum.condition-sheet .period-meter progress { display:block; width:100%; height:5px; margin-top:5px; accent-color:#83d9bd; }
+.gum.condition-sheet .gum-period-pending {
+  display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 18px; color:#f4cb90; background:#352f26;
+}
+.gum.sheet.item.condition-sheet .gum-period-pending button {
+  width:auto; margin:0; border:0; border-radius:5px; padding:6px 11px; background:#e7be7b; color:#201b12; font:600 12px/1.4 Roboto,sans-serif;
+}
+.gum.condition-sheet .periodic-panel .condition-input-area { flex:1 0 100%; padding:4px 18px 16px; }
+.gum.sheet.item.condition-sheet .periodic-panel .condition-input-area textarea {
+  margin-top:6px; height:86px; min-height:65px; padding:9px; font:12px/1.45 monospace; resize:vertical;
+}
+.gum.sheet.item.condition-sheet .periodic-panel .condition-input-area .button-group { justify-content:flex-end; }
+.gum.sheet.item.condition-sheet .periodic-panel .condition-input-area .button {
+  color:#e8ebef; background:#2c3139; font:500 12px/1.4 Roboto,sans-serif; border:0; border-radius:5px;
+}
+.gum.sheet.item.condition-sheet .periodic-panel :is(.button,button,select):hover { filter:brightness(1.12); }
+@container (max-width:560px) {
+  .gum.condition-sheet .periodic-panel .gum-period-fields { grid-template-columns:1fr 1fr; }
+  .gum.condition-sheet .gum-period-fields:not(.with-amount) label:last-child { grid-column:1/-1; }
+  .gum.condition-sheet .period-mode { flex:1 0 100%; padding-top:0; }
+  .gum.condition-sheet .gum-rule-grid { grid-template-columns:minmax(0,1fr); }
+  .gum.condition-sheet .gum-narrative-rules summary { flex-wrap:wrap; }
+  .gum.condition-sheet .gum-narrative-rules summary small { order:2; width:100%; }
+}
+
+.gum.condition-sheet .period-activity-heading {
+  display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px;
+}
+.gum.condition-sheet .periodic-panel .period-help {
+  padding:10px 18px; background:#191c21; font-size:12px;
+}
+.gum.condition-sheet .period-help summary,
+.gum.sheet.item .period-grant summary {
+  cursor:pointer; color:#c2cad3; font:500 12px/1.45 Roboto,sans-serif;
+}
+.gum.condition-sheet .period-help summary { list-style:none; }
+.gum.condition-sheet .period-help summary i { margin-right:6px; }
+.gum.condition-sheet .periodic-panel .gum-period .period-help p { margin-top:6px; }
+.gum.condition-sheet .periodic-panel .period-meter { padding-top:10px; }
+.gum.sheet.item.condition-sheet .periodic-panel .gum-activities label {
+  border-radius:5px; min-width:0; padding:7px 10px; gap:8px; box-sizing:border-box;
+  font:500 12px/1.3 Roboto,sans-serif; overflow-wrap:anywhere;
+}
+.gum.condition-sheet .gum-activities label:hover { background:#373c44; }
+.gum.condition-sheet .gum-activities label:focus-within { outline:1px solid #e7be7b; }
+.gum.sheet.item.condition-sheet .periodic-panel .gum-activities input { flex:0 0 14px; }
+.gum.condition-sheet .periodic-panel .gum-narrative-rules { margin-top:14px; }
+.gum.condition-sheet .gum-period-pending + .gum-narrative-rules { margin-top:0; }
+.gum.condition-sheet .periodic-panel .gum-period-pending { margin-top:12px; }
+.gum.condition-sheet .period-meter + .gum-period-pending { margin-top:0; }
+@container (max-width:490px) {
+  .gum.condition-sheet .periodic-panel .gum-activities { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+.gum.sheet.item.condition-sheet .period-effect-summary {
+  display:grid; grid-template-columns:26px minmax(0,1fr); gap:10px; align-items:start;
+  padding:15px 16px; margin-bottom:12px; background:#202329; border-radius:6px; color:#83d9bd;
+  font:13px/1.4 Roboto,sans-serif;
+}
+.gum.condition-sheet .period-effect-summary > i { font-size:18px; margin-top:2px; }
+.gum.condition-sheet .period-effect-head { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.gum.condition-sheet .period-effect-head strong { font-size:15px; }
+.gum.condition-sheet .period-effect-head span { color:#e7be7b; font-size:12px; }
+.gum.sheet.item.condition-sheet .period-effect-summary p,
+.gum.sheet.item .period-grant details p {
+  margin:6px 0 0; color:#c1c9d2; font:12px/1.5 Roboto,sans-serif;
+}
+.gum.sheet.item .period-grant {
+  container-type:inline-size; display:grid; grid-column:1/-1; gap:12px; padding:14px;
+  background:#1b1e24; border-radius:6px; color:#f2f1ec; font:13px/1.4 Roboto,sans-serif;
+}
+.gum.sheet.item .period-grant .eqp-condition-link {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; align-items:end; margin:0;
+}
+.gum.sheet.item .period-grant .form-grid-2 {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px;
+}
+.gum.sheet.item .period-grant .form-group { display:grid; gap:5px; min-width:0; margin:0; padding:0; }
+.gum.sheet.item .period-grant .form-group label {
+  font:600 11px/1.3 Roboto,sans-serif; color:#e7be7b; letter-spacing:.35px; text-align:left;
+}
+.gum.sheet.item .period-grant .eqp-condition-link .notes {
+  justify-content:flex-start; gap:8px; min-height:34px; padding:5px 10px; margin:0; box-sizing:border-box;
+  background:#242831; border-radius:5px; color:#e0e6ed; font:13px/1.35 Roboto,sans-serif;
+  overflow-wrap:anywhere; text-align:left;
+}
+.gum.sheet.item .period-grant .notes img { width:24px; height:24px; flex:none; border:0; }
+.gum.sheet.item .period-grant .equipment-feature-effect-actions { grid-column:auto; align-self:end; }
+.gum.sheet.item .period-grant :is(button,select) {
+  height:34px; margin:0; color:#f3f0ea; background:#30353e; border:0; border-radius:5px;
+  font:13px/1.35 Roboto,sans-serif; box-shadow:none; color-scheme:dark;
+}
+.gum.sheet.item .period-grant select { width:100%; min-width:0; padding-inline:9px; }
+.gum.sheet.item .period-grant select option { color:#eee; background:#252931; }
+.gum.sheet.item .period-grant button { width:34px; color:#e7be7b; }
+.gum.sheet.item .period-grant button:disabled { opacity:.45; }
+.gum.sheet.item .period-grant :is(button,select):hover:not(:disabled) { background:#414752; }
+@container (max-width:475px) {
+  .gum.sheet.item .period-grant .form-grid-2 { grid-template-columns:minmax(0,1fr); }
+}
+.gum-period-reset .window-content {
+  padding:0; background:#191c21; color:#f3f0ea; font:13px/1.45 Roboto,sans-serif;
+}
+.gum-period-reset .period-reset header {
+  display:flex; gap:14px; align-items:center; background:#22262e; padding:16px 19px;
+}
+.gum-period-reset .period-reset header i { color:#e7be7b; font-size:24px; }
+.gum-period-reset .period-reset header small { color:#e7be7b; font:600 10px Roboto,sans-serif; text-transform:uppercase; letter-spacing:1px; }
+.gum-period-reset .period-reset header strong { display:block; font-size:17px; overflow-wrap:anywhere; }
+.gum-period-reset .reset-values { display:flex; flex-wrap:wrap; padding:15px 19px; gap:16px; }
+.gum-period-reset .reset-values div { flex:1 0 130px; }
+.gum-period-reset .reset-values span { color:#bec6d1; font-size:12px; }
+.gum-period-reset .reset-values strong { display:block; color:#f4ce92; font-size:15px; }
+.gum-period-reset .period-reset p { padding:0 19px 16px; margin:0; color:#cdd3db; }
+.gum-period-reset .dialog-buttons { display:flex; gap:10px; flex:none; padding:12px 18px; background:#22262c; }
+.gum-period-reset .dialog-buttons .dialog-button {
+  flex:1; padding:9px; height:auto; margin:0; border:none; border-radius:5px; box-shadow:none;
+  background:#333840; color:#eee; font:600 13px/1.4 Roboto,sans-serif;
+}
+.gum-period-reset .dialog-buttons [data-button=reset] { background:#e7be7b; color:#201b12; }
+.gum-period-reset .dialog-buttons button:hover { filter:brightness(1.14); }
+.gum-period-reset .dialog-buttons button:focus-visible { outline:1px solid #e7be7b; outline-offset:2px; }

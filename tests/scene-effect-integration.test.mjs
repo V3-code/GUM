@@ -1,3 +1,5 @@
+import { canProcessRegionEvent, queueRegionOperation } from "../module/integrations/region-event-policy.mjs";
+import { applyResolvedRegionResistance, cleanupEditedRegionBehavior } from "../module/integrations/scene-effect-integration.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
@@ -150,6 +152,17 @@ test("registers the GUM Region behavior and its schema", () => {
   assert.ok(schema.recipientIconMode instanceof Field);
   assert.ok(schema.recipientIcon instanceof Field);
   assert.ok(schema.removeOnExit instanceof Field);
+  // StringField._prepareChoiceConfig uses Object.entries, even for arrays.
+  for (const [name, values] of Object.entries({
+    targetMode: ["all", "allies", "enemies"],
+    instantTrigger: ["on_enter", "turn_start", "turn_end"],
+    recipientIconMode: ["none", "effect", "custom"]
+  })) {
+    const {choices, initial} = schema[name].options;
+    assert.deepEqual(Object.keys(choices), values);
+    assert.equal(initial, values[0]);
+    assert.equal(Object.hasOwn(choices, "0"), false);
+  }
   assert.match(config.RegionBehavior.typeIcons[GUM_REGION_EFFECT_BEHAVIOR], /wand/);
   assert.equal(registerGumRegionEffectBehavior({ config, foundryRef }), false);
 });
@@ -234,6 +247,7 @@ test("Emanation separates persistent entry from its shared instant trigger and p
   globalThis.foundry = foundryRef;
   globalThis.ui = { notifications: { error() {} } };
   globalThis.game = {
+    user: {id:"gm",isGM:true}, users:[{id:"gm",isGM:true,active:true}],
     gum: { api: {
       items: { resolve: async () => effectItem },
       effects: { apply: async (...args) => applications.push(args) }
@@ -325,4 +339,58 @@ test("registers a native MATT action that routes selected effects to GUM", async
   assert.equal(calls[0][2].mode, "monks-active-tiles");
   assert.equal(calls[0][2].origin, effect);
   assert.equal(calls[0][2].source, "monks-active-tiles");
+});
+
+test("only active GM or authorized mover without GM can process",()=>{
+  const player={id:"p"}, gm={id:"gm",isGM:true,active:true}, second={...gm,id:"b"};
+  const users=Object.assign([player,gm,second],{activeGM:gm});
+  assert.equal(canProcessRegionEvent({user:gm,users},player,{}),true);
+  assert.equal(canProcessRegionEvent({user:second,users},second,{}),false);
+  assert.equal(canProcessRegionEvent({user:player,users},player,{isOwner:true}),false);
+  assert.equal(canProcessRegionEvent({user:player,users:[player]},player,{isOwner:true}),true);
+  assert.equal(canProcessRegionEvent({user:player,users:[player]},player,{isOwner:false}),false);
+  assert.equal(canProcessRegionEvent({user:player,users:[player]},gm,{isOwner:true}),false);
+});
+
+test("a failed region operation does not poison the actor queue",async()=>{
+  const actor={};
+  const first=queueRegionOperation(actor,()=>{throw Error("failed")});
+  const next=queueRegionOperation(actor,()=>42);
+  await assert.rejects(first,/failed/);
+  assert.equal(await next,42);
+});
+
+test("late resistance cannot recreate expired grants and editing a binding clears its owner",async t=>{
+  const old={game:globalThis.game,foundry:globalThis.foundry,fromUuid:globalThis.fromUuid};
+  t.after(()=>Object.assign(globalThis,old));
+  const gm={id:"a",isGM:true,active:true};
+  globalThis.game={user:gm,users:[gm]};
+  globalThis.foundry={utils:{getProperty:(obj,key)=>key.split(".").reduce((o,k)=>o?.[k],obj)}};
+  const grant={sourceUuid:"Behavior.a",behaviorUuid:"Behavior.a"};
+  const flags={gum:{dynamicRegionGrant:grant}};
+  let removed=[];
+  const actor={effects:[{id:"e",flags}],deleteEmbeddedDocuments:async (_,ids)=>removed.push(...ids)};
+  const token={actor,uuid:"Token.a"};
+  const behavior={type:"applyEffect",uuid:grant.behaviorUuid,parent:{tokens:new Set()},system:{effectUuid:"Item.a",removeOnExit:true}};
+  globalThis.fromUuid=async()=>behavior;
+  const resolve=()=>applyResolvedRegionResistance((_,__,ctx)=>ctx,{uuid:"Item.a"},[token],{gumFlags:flags.gum});
+  assert.equal((await resolve()).skipPersistentEffects,true);
+  behavior.parent.tokens.add(token);
+  assert.ok(!(await resolve()).skipPersistentEffects);
+  await cleanupEditedRegionBehavior(behavior,{system:{effectUuid:"Item.b"}});
+  assert.deepEqual(removed,["e"]);
+});
+
+test("temporary membership only adds exit to prepared events",()=>{
+  const Behavior=createGumEffectRegionBehaviorType({
+    foundryRef:{data:{regionBehaviors:{RegionBehaviorType:class {prepareDerivedData(){}}}}},
+    constRef:{REGION_EVENTS:{TOKEN_EXIT:"tokenExit"}}
+  });
+  const behavior=new Behavior();
+  for(const removeOnExit of [true,false]){
+    behavior.events=new Set(["tokenEnter"]);
+    behavior.removeOnExit=removeOnExit;
+    behavior.prepareDerivedData();
+    assert.equal(behavior.events.has("tokenExit"),removeOnExit);
+  }
 });

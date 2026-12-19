@@ -51,6 +51,7 @@ constructor(targetItem, options = {}) {
     this.targetItem = targetItem;
     // Armazena o callback se ele for passado nas opções
     this.onSelect = options.onSelect;
+    this.singleSelection = options.singleSelection === true;
     this.allEffects = [];
     this.availableFolders = [];
 }
@@ -67,6 +68,7 @@ constructor(targetItem, options = {}) {
 
 async getData() {
     const context = await super.getData();
+    context.singleSelection = this.singleSelection;
     context.targetItem = this.targetItem;
 
     const { records, folders, invalidSources } = await loadContentSourceBrowserData({
@@ -97,12 +99,15 @@ activateListeners(html) {
         if ($(ev.target).closest('input, button').length) return;
         const checkbox = $(ev.currentTarget).find('input[type="checkbox"]');
         const isChecked = !checkbox.prop('checked');
-        checkbox.prop('checked', isChecked);
-        $(ev.currentTarget).toggleClass('selected', isChecked);
+        checkbox.prop('checked', isChecked).trigger('change');
     });
 
     html.find('.results-list input[type="checkbox"]').on('change', ev => {
         const li = $(ev.currentTarget).closest('.result-item');
+        if (this.singleSelection && ev.currentTarget.checked) {
+            html.find('.results-list input[type="checkbox"]').not(ev.currentTarget)
+                .prop('checked', false).closest('.result-item').removeClass('selected');
+        }
         li.toggleClass('selected', ev.currentTarget.checked);
     });
 
@@ -173,6 +178,10 @@ _onFilterResults(event) {
 }
 
     async _showQuickView(effectData) {
+      return this.constructor.showQuickView(effectData);
+    }
+
+    static async showQuickView(effectData) {
       const effect = effectData?.uuid ? (await fromUuid(effectData.uuid).catch(() => null)) || effectData : effectData;
       const system = effect?.system || {};
       const effectRef = system.ref ?? system.reference;

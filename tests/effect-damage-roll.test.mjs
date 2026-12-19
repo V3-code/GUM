@@ -108,4 +108,12 @@ test("rolls every configured damage component and binds the chat card to its tar
   assert.equal(emittedHooks[0][0], "gum.damageRolled");
   assert.equal(emittedHooks[0][1].item.uuid, "Item.effect");
   assert.equal(emittedHooks[0][1].targets[0], target);
+
+  const eventData = {reason:"periodicInterval",worldTime:3600,context:{activity:"travel",tags:["sol"]}};
+  const timed = await rollEffectDamageAction({
+    action:{type:"damage_roll",damage_formula:'se(circunstancia("sol"), "2d6", "1d6")',damage_type:"tox"},
+    effectItem:{uuid:"Item.sun",name:"Sun"},target,context:{eventData}
+  });
+  assert.equal(timed.damagePackage.main.total,7);
+  assert.equal(emittedHooks[1][1].metadata.eventData.worldTime,3600);
 });

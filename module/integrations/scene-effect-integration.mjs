@@ -1,3 +1,8 @@
+import { INSTANT_EFFECT_ACTION_TYPES, PERSISTENT_EFFECT_ACTION_TYPES } from "../utils/effect-stacking.mjs";
+import {
+  canProcessRegionEvent, queueRegionOperation, instantWindow, restoringRegion, alreadyApplied, recordApplication
+} from "./region-event-policy.mjs";
+
 // System subtypes are registered without a package prefix. Module subtypes use one.
 export const GUM_REGION_EFFECT_BEHAVIOR = "applyEffect";
 export const GUM_MATT_EFFECT_ACTION = "gum-apply-effect";
@@ -218,7 +223,12 @@ export async function ensureDynamicRegionIndicator(actor, {
   return created || null;
 }
 
-export async function removeRegionAppliedEffects(actor, { regionUuid, effectUuid } = {}) {
+export function removeRegionAppliedEffects(actor, options = {}) {
+  if (!actor) return Promise.resolve([]);
+  return queueRegionOperation(actor, () => removeGrants(actor, options));
+}
+
+async function removeGrants(actor, { regionUuid, effectUuid } = {}) {
   if (!actor || !regionUuid) return [];
   const getProperty = globalThis.foundry?.utils?.getProperty;
   const ids = [];
@@ -267,6 +277,9 @@ export function createGumEffectRegionBehaviorType({
   const Base = foundryRef?.data?.regionBehaviors?.RegionBehaviorType;
   if (!Base) return null;
 
+  const label = name => "GUM.SceneEffects.Region." + name;
+  const choices = (field, values) => Object.fromEntries(values.map(value => [value, label(field + "Choices." + value)]));
+
   return class GumEffectRegionBehaviorType extends Base {
     static defineSchema() {
       return {
@@ -280,57 +293,95 @@ export function createGumEffectRegionBehaviorType({
           required: true,
           nullable: false,
           blank: false
-        })),
-        sourceTokenUuid: new foundryRef.data.fields.StringField({ nullable: true, initial: null }),
-        sourceActorUuid: new foundryRef.data.fields.StringField({ nullable: true, initial: null }),
-        sourceItemUuid: new foundryRef.data.fields.StringField({ nullable: true, initial: null }),
+        }), { label: label("actionIds") }),
+        sourceTokenUuid: new foundryRef.data.fields.StringField({ label: label("sourceTokenUuid"), nullable: true, initial: null }),
+        sourceActorUuid: new foundryRef.data.fields.StringField({ label: label("sourceActorUuid"), nullable: true, initial: null }),
+        sourceItemUuid: new foundryRef.data.fields.StringField({ label: label("sourceItemUuid"), nullable: true, initial: null }),
+        // Foundry 14 builds <option value> from the keys of choices. Arrays
+        // would submit numeric indexes instead of the stored string values.
         targetMode: new foundryRef.data.fields.StringField({
           required: true,
           initial: "all",
-          choices: ["all", "allies", "enemies"]
+          label: label("targetMode"),
+          choices: choices("targetMode", ["all", "allies", "enemies"])
         }),
-        excludeSelf: new foundryRef.data.fields.BooleanField({ initial: false }),
+        excludeSelf: new foundryRef.data.fields.BooleanField({ label: label("excludeSelf"), initial: false }),
         // Kept in the schema so pre-v2 ephemeral Regions can still be loaded
         // and reconciled without failing DataModel validation.
-        includeSelf: new foundryRef.data.fields.BooleanField({ initial: true }),
+        includeSelf: new foundryRef.data.fields.BooleanField({ label: label("includeSelf"), initial: true }),
         instantTrigger: new foundryRef.data.fields.StringField({
           required: true,
           initial: "on_enter",
-          choices: ["on_enter", "turn_start", "turn_end"]
+          label: label("instantTrigger"),
+          choices: choices("instantTrigger", ["on_enter", "turn_start", "turn_end"])
         }),
         recipientIconMode: new foundryRef.data.fields.StringField({
           required: true,
           initial: "none",
-          choices: ["none", "effect", "custom"]
+          label: label("recipientIconMode"),
+          choices: choices("recipientIconMode", ["none", "effect", "custom"])
         }),
-        recipientIcon: new foundryRef.data.fields.StringField({ initial: "" }),
-        removeOnExit: new foundryRef.data.fields.BooleanField({ initial: false })
+        recipientIcon: new foundryRef.data.fields.StringField({ label: label("recipientIcon"), initial: "" }),
+        instantPolicy: new foundryRef.data.fields.StringField({
+          required:true, initial:"source", label:label("instantPolicy"),
+          choices:choices("instantPolicy", ["source", "event", "turn"])
+        }),
+        removeOnExit: new foundryRef.data.fields.BooleanField({ label: label("removeOnExit"), initial: false })
       };
     }
 
+    prepareDerivedData() {
+      super.prepareDerivedData();
+      // Subscribe without changing the GM's saved choices. Turning the option
+      // off must never leave an accidental damage trigger on exit.
+      if (this.removeOnExit) this.events.add(constRef.REGION_EVENTS.TOKEN_EXIT);
+    }
+
     async _handleRegionEvent(event) {
-      if (event?.user && event.user.isSelf === false) return;
       const token = event?.data?.token;
-      if (!this.effectUuid || !token?.actor) return;
+      const actor = token?.actor;
+      if (!actor || !this.effectUuid || !canProcessRegionEvent(globalThis.game, event.user, actor)) return;
+      const events = constRef.REGION_EVENTS;
+      // Foundry emits both names for the same boundary crossing.
+      if (event.data.movement && (
+        (event.name === events.TOKEN_MOVE_IN && this.events?.has(events.TOKEN_ENTER))
+        || (event.name === events.TOKEN_MOVE_OUT && this.events?.has(events.TOKEN_EXIT))
+      )) return;
 
-      const exitEvent = constRef?.REGION_EVENTS?.TOKEN_EXIT;
-      if (this.sourceTokenUuid && event?.name === exitEvent && this.removeOnExit) {
-        return removeRegionAppliedEffects(token.actor, {
-          regionUuid: this.region?.uuid,
-          effectUuid: this.effectUuid
-        });
-      }
+      const restoring = restoringRegion(this.region);
+      const window = instantWindow(this, event, token, globalThis.game);
+      const otherTokens = Array.from(this.region?.tokens ?? []).filter(other =>
+        other.uuid !== token.uuid && other.actor === actor);
+      return queueRegionOperation(actor, async () => {
+        if (!canProcessRegionEvent(globalThis.game, event.user, actor)) return;
+        return this._applyGumRegionEvent(event, token, actor, window, otherTokens, restoring);
+      });
+    }
 
+    async _applyGumRegionEvent(event, token, actor, window, otherTokens, restoring) {
+      const events = constRef.REGION_EVENTS;
+      const managed = Boolean(this.sourceTokenUuid || this.removeOnExit);
+      const grantUuid = this.sourceTokenUuid ? this.region?.uuid : this.parent?.uuid ?? this.region?.uuid;
+      const leaving = event.name === events.TOKEN_EXIT || event.name === events.TOKEN_MOVE_OUT;
       let sourceToken = null;
       if (this.sourceTokenUuid) {
         sourceToken = await globalThis.fromUuid?.(this.sourceTokenUuid).catch(() => null);
-        if (!isDynamicRegionTarget({
+      }
+      const eligible = token => isDynamicRegionTarget({
           token,
           sourceToken,
           targetMode: this.targetMode,
           excludeSelf: this.excludeSelf
-        })) return;
+        });
+      if (managed && leaving) {
+        const region = this.region;
+        const inactive = region?.hidden || this.parent?.disabled
+          || region?.parent?.regions?.has?.(region.id) === false
+          || region?.behaviors?.has?.(this.parent?.id) === false;
+        if (!inactive && otherTokens.some(eligible)) return;
+        return removeGrants(actor, { regionUuid:grantUuid, effectUuid:this.effectUuid });
       }
+      if (this.sourceTokenUuid && (!sourceToken || !eligible(token))) return;
 
       const gameRef = globalThis.game;
       const isDynamicRegion = Boolean(this.sourceTokenUuid);
@@ -338,11 +389,17 @@ export function createGumEffectRegionBehaviorType({
       const enterEvent = constRef?.REGION_EVENTS?.TOKEN_ENTER;
       const turnStartEvent = constRef?.REGION_EVENTS?.TOKEN_TURN_START;
       const turnEndEvent = constRef?.REGION_EVENTS?.TOKEN_TURN_END;
-      const appliesPersistent = !isDynamicRegion || event?.name === enterEvent;
-      const appliesInstant = !isDynamicRegion
+      const hasGrant = managed && Array.from(actor.effects ?? []).some(effect => {
+        const flags = effect.flags?.gum;
+        const grant = flags?.dynamicRegionGrant;
+        return flags?.effectUuid === this.effectUuid && !flags.dynamicRegionIndicator
+          && (grant?.sourceUuid === grantUuid || grant?.sourceUuids?.includes(grantUuid));
+      });
+      const appliesPersistent = !hasGrant && (!isDynamicRegion || event?.name === enterEvent);
+      const appliesInstant = !restoring && !alreadyApplied(actor, window) && (!isDynamicRegion
         || (this.instantTrigger === "on_enter" && event?.name === enterEvent)
         || (this.instantTrigger === "turn_start" && event?.name === turnStartEvent)
-        || (this.instantTrigger === "turn_end" && event?.name === turnEndEvent);
+        || (this.instantTrigger === "turn_end" && event?.name === turnEndEvent));
       if (!appliesPersistent && !appliesInstant) return;
 
       const sourceActor = this.sourceActorUuid
@@ -367,7 +424,12 @@ export function createGumEffectRegionBehaviorType({
             customIcon: this.recipientIcon
           });
         }
-        return await applySceneEffect({
+        // Avoid creating a resistance prompt when policy suppressed all actions.
+        const actions = effectItem?.system?.actions;
+        if (Array.isArray(actions) && actions.length && actions.every(action =>
+          (!appliesInstant && INSTANT_EFFECT_ACTION_TYPES.has(action.type))
+          || (!appliesPersistent && PERSISTENT_EFFECT_ACTION_TYPES.has(action.type)))) return;
+        const application = await applySceneEffect({
           api: gameRef?.gum?.api,
           effectReference: effectItem || this.effectUuid,
           entities: [token],
@@ -377,17 +439,18 @@ export function createGumEffectRegionBehaviorType({
             actionIds: this.actionIds?.size ? [...this.actionIds] : null,
             actor: sourceActor,
             origin: documentName(sourceItem) === "Item" ? sourceItem : null,
-            skipDynamicRegionController: Boolean(this.sourceTokenUuid),
-            skipPersistentEffects: isDynamicRegion && !appliesPersistent,
-            skipInstantEffects: isDynamicRegion && !appliesInstant,
-            durationOverride: isDynamicRegion ? { isPermanent: true, inCombat: false } : null,
+            skipDynamicRegionController: managed,
+            skipPersistentEffects: !appliesPersistent,
+            skipInstantEffects: !appliesInstant,
+            durationOverride: managed ? { isPermanent: true, inCombat: false } : null,
             eventData: buildRegionEffectEventData(event, this),
             gumFlags: {
               dynamicRegionController: false,
-              ...(isDynamicRegion ? {
+              ...(managed ? {
                 dynamicRegionGrant: {
-                  sourceUuid: this.region?.uuid ?? null,
-                  sourceUuids: [this.region?.uuid].filter(Boolean),
+                  behaviorUuid: this.parent?.uuid ?? null,
+                  sourceUuid: grantUuid ?? null,
+                  sourceUuids: [grantUuid].filter(Boolean),
                   controllerActiveEffectUuid: dynamicRegionFlag.controllerActiveEffectUuid ?? null,
                   sourceTokenUuid: this.sourceTokenUuid,
                   effectItemUuid: this.effectUuid
@@ -395,17 +458,53 @@ export function createGumEffectRegionBehaviorType({
               } : {}),
               sceneTrigger: {
                 source: isDynamicRegion ? "dynamic-region" : "region",
-                sourceUuid: this.region?.uuid ?? null,
+                sourceUuid: (managed ? grantUuid : this.region?.uuid) ?? null,
                 event: event?.name ?? null
               }
             }
           }
         });
+        if (appliesInstant && application.targets.length) recordApplication(actor, window);
+        return application;
       } catch (error) {
         notifyError(gameRef, error);
       }
     }
   };
+}
+
+// A resistance card can be answered after the token has left. Keep instant
+// consequences, but never recreate a grant that no longer has a live source.
+export async function applyResolvedRegionResistance(apply, item, targets, context) {
+  const grant = context.gumFlags?.dynamicRegionGrant;
+  const actor = targets[0]?.actor ?? targets[0]?.document?.actor;
+  if (!grant?.behaviorUuid || !actor) return apply(item, targets, context);
+  return queueRegionOperation(actor, async () => {
+    const behavior = await globalThis.fromUuid(grant.behaviorUuid).catch(() => null);
+    const region = behavior?.parent;
+    const sourceToken = grant.sourceTokenUuid
+      ? await globalThis.fromUuid(grant.sourceTokenUuid).catch(() => null) : null;
+    const inside = region && !region.hidden && !behavior.disabled && behavior.system.removeOnExit
+      && behavior.system.effectUuid === item.uuid
+      && (!grant.sourceTokenUuid || sourceToken)
+      && Array.from(region.tokens).some(token => token.actor === actor && isDynamicRegionTarget({
+        token, sourceToken, targetMode:behavior.system.targetMode, excludeSelf:behavior.system.excludeSelf
+      }));
+    if (!inside && context.skipInstantEffects) return;
+    return apply(item, targets, { ...context, skipDynamicRegionController:true,
+      skipPersistentEffects: !inside || context.skipPersistentEffects });
+  });
+}
+
+export async function cleanupEditedRegionBehavior(behavior, changes) {
+  if (behavior.type !== GUM_REGION_EFFECT_BEHAVIOR || behavior.system.sourceTokenUuid) return;
+  if (!Object.hasOwn(changes.system ?? {}, "effectUuid")
+    && changes.system?.removeOnExit !== false) return;
+  const actors = new Set(Array.from(behavior.parent?.tokens ?? [], token => token.actor));
+  for (const actor of actors) {
+    if (!actor || !canProcessRegionEvent(globalThis.game, null, actor)) continue;
+    await removeRegionAppliedEffects(actor, { regionUuid:behavior.uuid });
+  }
 }
 
 export function registerGumRegionEffectBehavior({
@@ -418,6 +517,7 @@ export function registerGumRegionEffectBehavior({
   const BehaviorType = createGumEffectRegionBehaviorType({ foundryRef });
   if (!BehaviorType) return false;
   dataModels[GUM_REGION_EFFECT_BEHAVIOR] = BehaviorType;
+  globalThis.Hooks?.on?.("updateRegionBehavior", cleanupEditedRegionBehavior);
   if (config.RegionBehavior.typeIcons) {
     config.RegionBehavior.typeIcons[GUM_REGION_EFFECT_BEHAVIOR] = "fa-solid fa-wand-magic-sparkles";
   }

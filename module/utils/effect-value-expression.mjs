@@ -153,6 +153,13 @@ function actorHasStatus(actor, reference) {
 function resolveOperand(source, context) {
     const text = String(source ?? "").trim();
     if (/^[+-]?\d+(?:\.\d+)?$/.test(text)) return Number(text);
+    if (context.eventData?.reason === "periodicInterval") {
+        if (["eventData.worldTime","eventData.intervalSeconds","eventData.previousWorldTime"].includes(text))
+            return context.eventData[text.slice(10)];
+        const match = /^eventData\.components\.(hour|minute|second|day|month|year)$/.exec(text);
+        if (match && Number.isFinite(context.eventData.components?.[match[1]]))
+            return context.eventData.components[match[1]];
+    }
     const call = parseCall(text);
     if (!call || call.args.length !== 1) throw new Error(`Valor de comparação não reconhecido: ${text}`);
     const item = findActorItem(context.actor, call.args[0]);
@@ -215,6 +222,13 @@ function evaluateCondition(source, context) {
 
     const call = parseCall(text);
     if (!call) throw new Error(`Condição não reconhecida: ${text}`);
+    if (["atividade","activity","circunstancia","circumstance"].includes(call.name)) {
+        if (call.args.length !== 1) throw new Error("Informe uma atividade ou circunstância.");
+        const value = unquote(call.args[0]).normalize("NFC").trim().toLowerCase().replace(/\s+/g," ");
+        const narrative = context.eventData?.context;
+        return ["atividade","activity"].includes(call.name)
+            ? narrative?.activity === value : narrative?.tags?.includes(value) === true;
+    }
     if (HAS_ITEM_NAMES.has(call.name)) {
         if (call.args.length !== 1) throw new Error("possui() requer exatamente um item.");
         return actorHasItem(context.actor, call.args[0]);

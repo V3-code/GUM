@@ -16,5 +16,5 @@ test("token creation inside a region emits an enter condition event", () => {
 test("scene darkness and world time changes are routed to condition actors", () => {
   assert.match(main, /Hooks\.on\("preUpdateScene"[\s\S]*gumPreviousDarknessLevel/);
   assert.match(main, /Hooks\.on\("updateScene"[\s\S]*buildSceneDarknessConditionEvent[\s\S]*collectSceneConditionActors/);
-  assert.match(main, /Hooks\.on\("updateWorldTime"[\s\S]*buildWorldTimeConditionEvent[\s\S]*getWorldStatusRuntimeActors/);
+  assert.match(main, /Hooks\.on\("updateWorldTime", createWorldTimeHandler\([\s\S]*?dispatchConditionEvent\(temporalIndex\.legacy\(\), event\)/);
 });

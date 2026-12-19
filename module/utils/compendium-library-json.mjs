@@ -6,6 +6,7 @@ export function buildCompendiumLibraryExport(pack, documents) {
   return {
     format: GUM_COMPENDIUM_LIBRARY_FORMAT,
     version: GUM_COMPENDIUM_LIBRARY_VERSION,
+    sourceCollection: pack.collection,
     documentType: pack?.metadata?.type || pack?.documentName || "Item",
     folders: Array.from(pack?.folders ?? [], folder => folder.toObject()),
     documents: Array.from(documents ?? [], document => document.toObject())
@@ -28,6 +29,8 @@ export function parseCompendiumLibraryExport(data) {
     throw new Error(`Invalid GUM compendium library: document at index ${invalidDocumentIndex} must be an object.`);
   }
   return {
+    sourceCollection: data.sourceCollection,
+    dependencies: data.dependencies ?? [],
     documentType: data.documentType || "Item",
     folders: data.folders,
     documents: data.documents

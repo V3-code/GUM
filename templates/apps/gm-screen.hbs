@@ -44,7 +44,10 @@
                 <button type="button" class="combat-btn next-turn" title="{{localize 'GUM.GMScreen.NextTurn'}}" aria-label="{{localize 'GUM.GMScreen.NextTurn'}}" {{#if layoutEditMode}}disabled{{/if}}><i class="fas fa-forward"></i></button>
             </div>
             {{/if}}
-            <button type="button" class="gm-request-test" {{#if layoutEditMode}}disabled{{/if}}><i class="fas fa-dice"></i> {{localize "GUM.GMScreen.RequestTest"}}</button>
+            <div class="gm-quick-actions">
+                <button type="button" class="gm-request-test" title="{{localize 'GUM.GMScreen.RequestTest'}}" {{#if layoutEditMode}}disabled{{/if}}><i class="fas fa-dice"></i> {{localize "GUM.GMScreen.RequestTest"}}</button>
+                <button type="button" class="gm-time-passage" title="{{localize 'GUM.Passage.Title'}}" {{#if layoutEditMode}}disabled{{/if}}><i class="fas fa-hourglass-half"></i> {{localize "GUM.Narrative.Time"}}<span class="gm-time-pending" hidden></span></button>
+            </div>
         </section>
 
     </aside>

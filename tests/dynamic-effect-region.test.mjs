@@ -181,3 +181,45 @@ test("declares and exposes the Emanation Item Effect interface", async () => {
   assert.match(engine, /dynamicRegionGrant/);
   assert.match(engine, /dynamicAction = \{ id: "dynamic-region", type: "dynamic_region" \}/);
 });
+
+test("concurrent sync, colorless migration and duplicate recovery leave manual regions intact",async t=>{
+  const previous = globalThis.fromUuid;
+  t.after(()=> globalThis.fromUuid=previous);
+  const item={type:"effect",uuid:"Item.a",system:{dynamicRegion:{enabled:true,showColor:false}}};
+  globalThis.fromUuid=async()=>item;
+  const controller={uuid:"Actor.a.ActiveEffect.a",flags:{gum:{dynamicRegionController:true,effectUuid:item.uuid}}};
+  const manual={uuid:"Region.manual"};
+  const scene={tokens:[],regions:[manual]};
+  scene.tokens.push({uuid:"Token.a",id:"a",parent:scene,actor:{effects:[controller]}});
+  let creates=0;
+  const gm={id:"a",active:true,isGM:true};
+  const options={scene,gameRef:{user:gm,users:[gm]},regionClass:{async create(data){
+    await new Promise(resolve=>setTimeout(resolve,4));
+    const region={...data,uuid:"Region."+(++creates),async update(patch){
+      for (const [key,value] of Object.entries(patch)) {
+        if (key.startsWith("flags.")) this.flags.gum.dynamicEffectRegion[key.split(".").at(-1)]=value;
+        else this[key]=value;
+      }
+    },async delete(){scene.regions.splice(scene.regions.indexOf(this),1);}};
+    scene.regions.push(region);
+    return region;
+  }}};
+  const sync=()=>reconcileDynamicEffectRegions(options);
+  await Promise.all([sync(),sync(),sync()]);
+  assert.equal(creates,1);
+  const region=scene.regions[1];
+  assert.equal(region.hidden,false);
+  assert.equal(region.visibility,0);
+  region.hidden=true;
+  region.flags.gum.dynamicEffectRegion.version=3;
+  scene.regions.push({...region,uuid:"Region.copy"});
+  await sync();
+  assert.equal(region.hidden,false);
+  assert.deepEqual(scene.regions,[manual,region]);
+  region.hidden=true;
+  item.system.dynamicRegion.showColor=true;
+  await sync();
+  assert.equal(region.hidden,true,"respect intentional GM hiding after migration");
+  assert.equal(creates,1);
+  assert.equal(region.visibility,2);
+});

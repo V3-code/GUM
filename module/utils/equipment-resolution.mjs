@@ -10,7 +10,7 @@ const number = (value, fallback = 0) => {
 const roundForOutput = value => Math.round((value + Number.EPSILON) * 1e10) / 1e10;
 const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 
-export const EQUIPMENT_FEATURE_TYPES = Object.freeze(["equipment_property", "equipment_descriptor", "equipment_dr", "attack_property", "attack_damage", "create_attack", "create_ammunition", "ammunition_property", "granted_effect", "owner_modifier"]);
+export const EQUIPMENT_FEATURE_TYPES = Object.freeze(["equipment_property", "equipment_descriptor", "equipment_dr", "attack_property", "attack_damage", "create_attack", "create_ammunition", "ammunition_property", "granted_effect", "granted_condition", "owner_modifier"]);
 export const AMMUNITION_PROPERTY_PATHS = Object.freeze([
   "enabled", "attack_modifier", "low_warning",
   ...["main", "follow_up", "fragmentation"].flatMap(part => ["formula", "operation", "type", "nature", "armor_divisor", "divisor_operation"].map(field => `${part}.${field}`))
@@ -491,6 +491,7 @@ function resolveFeatures(equipment, modifiers, warnings) {
     });
 
   for (const { modifier, feature, scale } of tasks) {
+      if (feature.type === "granted_condition") continue; // Resolved in the bearer's condition context.
 
       if (feature.type === "owner_modifier") {
         const value = number(feature.value) * scale;

@@ -9,6 +9,7 @@ import { attackDefenseConfiguration, presentAttackDefenses } from "../utils/atta
 import { createDefaultAttack } from "../utils/equipment-resolution.mjs";
 import { calculateItemTraitCost, parseTraitAdjustment } from "../utils/trait-cost.mjs";
 import { EffectBrowser } from "../apps/effect-browser.js"; 
+import { validGrantSource } from "../utils/equipment-conditions.mjs";
 import { ConditionBrowser } from "../apps/condition-browser.js"; 
 import { EqpModifierBrowser } from "../apps/eqp-modifier-browser.js"; 
 import { ModifierBrowser } from "../apps/modifier-browser.js";
@@ -621,6 +622,7 @@ _promptMultipleReferences(parsedList) {
                 { id: "create_attack", label: game.i18n.localize("GUM.EquipmentModifier.Types.CreateAttack") },
                 { id: "create_ammunition", label: game.i18n.localize("GUM.EquipmentModifier.Types.CreateAmmunition") },
                 { id: "ammunition_property", label: game.i18n.localize("GUM.EquipmentModifier.Types.AmmunitionProperty") },
+                { id: "granted_condition", label: game.i18n.localize("GUM.GrantCondition.Type") },
                 { id: "granted_effect", label: game.i18n.localize("GUM.EquipmentModifier.Types.GrantEffect") }
                 ,{ id: "owner_modifier", label: game.i18n.localize("GUM.EquipmentModifier.Types.OwnerModifier") }
             ];
@@ -1391,6 +1393,40 @@ if (this.item?.type === "equipment") {
         });
         html.find('.eqp-feature-conditional-select').on('change', async () => {
             await this.submit({ preventClose: true });
+        });
+        const bindCondition = async (id, uuid) => {
+            const source = uuid && await fromUuid(uuid).catch(() => null);
+            if (!id || !validGrantSource(source) || source.parent?.documentName === "Actor") {
+                return ui.notifications.warn(game.i18n.localize("GUM.GrantCondition.Invalid"));
+            }
+            const path = "system.features_data." + id;
+            await this.item.update({
+                [path + ".condition_uuid"]:source.uuid, [path + ".condition_name"]:source.name,
+                [path + ".condition_img"]:source.img
+            });
+        };
+        html.find(".select-eqp-condition").click(async event => {
+            event.preventDefault();
+            const id = event.currentTarget.closest("[data-feature-id]").dataset.featureId;
+            await this.submit({preventClose:true,preventRender:true});
+            new ConditionBrowser(this.item, { onSelect: choices => {
+                if (choices.length > 1) ui.notifications.info(game.i18n.localize("GUM.GrantCondition.First"));
+                return bindCondition(id,choices[0]?.uuid);
+            } }).render(true);
+        });
+        html.find(".eqp-condition-link").on("dragover drop", async event => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (event.type !== "drop" || !this.isEditable || !this.item.isOwner) return;
+            if (!this._canUseItemAttachmentDrops()) return ui.notifications.warn(game.i18n.localize("GUM.ItemAttachments.NotAllowed"));
+            const data = TextEditorImpl.getDragEventData(event.originalEvent ?? event);
+            const id = event.currentTarget.closest("[data-feature-id]").dataset.featureId;
+            await bindCondition(id,data?.uuid);
+        });
+        html.find(".view-eqp-condition").click(async event => {
+            const source = await fromUuid(event.currentTarget.dataset.uuid).catch(()=>null);
+            if (validGrantSource(source)) source.sheet.render(true);
+            else ui.notifications.warn(game.i18n.localize("GUM.GrantCondition.Invalid"));
         });
         html.find('.select-eqp-feature-effect').click(async ev => {
             ev.preventDefault();

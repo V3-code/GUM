@@ -1,3 +1,4 @@
+import { restoreRegion } from "../integrations/region-event-policy.mjs";
 import {
   GUM_REGION_EFFECT_BEHAVIOR,
   isDynamicRegionTarget,
@@ -6,7 +7,7 @@ import {
 
 export const GUM_DYNAMIC_EFFECT_REGION_BEHAVIOR = GUM_REGION_EFFECT_BEHAVIOR;
 export const GUM_DYNAMIC_EFFECT_REGION_FLAG = "dynamicEffectRegion";
-export const DYNAMIC_EFFECT_REGION_VERSION = 3;
+export const DYNAMIC_EFFECT_REGION_VERSION = 4;
 export const EMANATION_INSTANT_TRIGGERS = Object.freeze(["on_enter", "turn_start", "turn_end"]);
 export const EMANATION_RECIPIENT_ICON_MODES = Object.freeze(["none", "effect", "custom"]);
 
@@ -54,7 +55,7 @@ export function buildDynamicRegionData({ controllerEffect, effectItem, token, co
   return {
     name: `${effectItem?.name || controllerEffect?.name || "GUM"} — ${token?.name || token?.actor?.name || "Aura"}`,
     color: normalized.color,
-    hidden: !normalized.showColor,
+    hidden: false,
     locked: true,
     visibility: normalized.showColor
       ? (constRef?.REGION_VISIBILITY?.ALWAYS ?? 2)
@@ -93,6 +94,7 @@ export function buildDynamicRegionData({ controllerEffect, effectItem, token, co
 
 const isPrimaryActiveGM = gameRef => {
   if (!gameRef?.user?.isGM) return false;
+  if (gameRef.users?.activeGM) return gameRef.users.activeGM.id === gameRef.user.id;
   const activeGms = collectionValues(gameRef.users)
     .filter(user => user.active && user.isGM)
     .sort((a, b) => String(a.id).localeCompare(String(b.id)));
@@ -126,6 +128,8 @@ async function collectDesiredRegions(scene) {
   return desired;
 }
 
+const syncQueues = new WeakMap();
+
 export async function reconcileDynamicEffectRegions({
   gameRef = globalThis.game,
   scene = null,
@@ -135,7 +139,16 @@ export async function reconcileDynamicEffectRegions({
   const scenes = scene ? [scene] : collectionValues(gameRef?.scenes);
   const results = [];
   for (const currentScene of scenes) {
-    results.push(...await reconcileDynamicEffectRegionsForScene(currentScene, regionClass));
+    if (!currentScene) continue;
+    const previous = syncQueues.get(currentScene);
+    const task = (previous || Promise.resolve()).catch(() => {}).then(() =>
+      isPrimaryActiveGM(gameRef) ? reconcileDynamicEffectRegionsForScene(currentScene, regionClass) : []);
+    syncQueues.set(currentScene, task);
+    try {
+      results.push(...await task);
+    } finally {
+      if (syncQueues.get(currentScene) === task) syncQueues.delete(currentScene);
+    }
   }
   return results;
 }
@@ -152,7 +165,14 @@ async function reconcileDynamicEffectRegionsForScene(scene, regionClass) {
     const key = `${flag.controllerActiveEffectUuid}::${flag.sourceTokenUuid}`;
     const entry = desired.get(key);
     const signature = entry ? JSON.stringify(entry.config) : null;
-    if (!entry || flag.signature !== signature) {
+    if (!flag.controllerActiveEffectUuid || !flag.sourceTokenUuid) continue;
+    let oldConfig;
+    try { oldConfig = JSON.parse(flag.signature); } catch { /* obsolete signature */ }
+    const sameRules = entry && oldConfig && flag.effectItemUuid === entry.effectItem.uuid
+      && JSON.stringify(normalizeDynamicEffectRegion({
+        ...oldConfig, color: entry.config.color, showColor: entry.config.showColor
+      })) === signature;
+    if (!sameRules || keptKeys.has(key)) {
       const actors = [...new Set(collectionValues(scene.tokens).map(token => token.actor).filter(Boolean))];
       for (const actor of actors) {
         await removeRegionAppliedEffects(actor, {
@@ -161,7 +181,22 @@ async function reconcileDynamicEffectRegionsForScene(scene, regionClass) {
         });
       }
       results.push(await region.delete({ gumDynamicRegionSync: true }));
-    } else keptKeys.add(key);
+      continue;
+    }
+    keptKeys.add(key);
+    // In v3 disabling the tint also disabled Region events. Unhide only those
+    // legacy regions. Foundry sends enter events when they become active.
+    const restore = (flag.version ?? 0) < 4 && oldConfig.showColor === false && region.hidden;
+    if (restore || flag.signature !== signature || flag.version !== DYNAMIC_EFFECT_REGION_VERSION) {
+      const data = buildDynamicRegionData(entry);
+      const update = () => region.update({
+        ...(restore ? { hidden:false } : {}),
+        visibility:data.visibility, color:data.color,
+        "flags.gum.dynamicEffectRegion.version": DYNAMIC_EFFECT_REGION_VERSION,
+        "flags.gum.dynamicEffectRegion.signature": signature
+      }, { gumDynamicRegionSync:true });
+      results.push(await (restore ? restoreRegion(region, update) : update()));
+    }
   }
 
   for (const entry of desired.values()) {

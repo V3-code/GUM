@@ -1924,6 +1924,41 @@
             {{/if}}
             {{/if}}
 
+            {{#if (eq feature.type "granted_condition")}}
+            <div class="period-grant">
+            <div class="equipment-feature-effect-link eqp-condition-link">
+              <div class="form-group">
+                <label>{{localize "GUM.GrantCondition.Source"}}</label>
+                <span class="notes" title="{{feature.condition_uuid}}">
+                  {{#if feature.condition_img}}<img src="{{feature.condition_img}}" alt=""/>{{else}}<i class="fas fa-link"></i>{{/if}}
+                  {{#if feature.condition_name}}{{feature.condition_name}}{{else}}{{localize "GUM.GrantCondition.Drop"}}{{/if}}
+                </span>
+              </div>
+              <div class="equipment-feature-effect-actions">
+                <button type="button" class="select-eqp-condition" title="{{localize 'GUM.GrantCondition.Search'}}" aria-label="{{localize 'GUM.GrantCondition.Search'}}"><i class="fas fa-search"></i></button>
+                <button type="button" class="view-eqp-condition" data-uuid="{{feature.condition_uuid}}" title="{{localize 'GUM.GrantCondition.Open'}}" aria-label="{{localize 'GUM.GrantCondition.Open'}}" {{#unless feature.condition_uuid}}disabled{{/unless}}><i class="fas fa-external-link-alt"></i></button>
+              </div>
+            </div>
+            <div class="form-grid-2">
+              <div class="form-group"><label>{{localize "GUM.EquipmentModifier.Fields.Lifecycle"}}</label>
+                <select name="system.features_data.{{feature.id}}.lifecycle">
+                  <option value="while_equipped" {{#if (eq feature.lifecycle "while_equipped")}}selected{{/if}}>{{localize "GUM.EquipmentModifier.Options.WhileEquipped"}}</option>
+                  <option value="while_carried" {{#if (eq feature.lifecycle "while_carried")}}selected{{/if}}>{{localize "GUM.EquipmentModifier.Options.WhileCarried"}}</option>
+                  <option value="while_possessed" {{#if (eq feature.lifecycle "while_possessed")}}selected{{/if}}>{{localize "GUM.EquipmentModifier.Options.WhilePossessed"}}</option>
+                  <option value="while_active" {{#if (eq feature.lifecycle "while_active")}}selected{{/if}}>{{localize "GUM.EquipmentModifier.Options.WhileActive"}}</option>
+                </select>
+              </div>
+              <div class="form-group"><label>{{localize "GUM.GrantCondition.Stacking"}}</label>
+                <select name="system.features_data.{{feature.id}}.condition_stacking">
+                  <option value="unique" {{#if (eq feature.condition_stacking "unique")}}selected{{/if}}>{{localize "GUM.GrantCondition.Unique"}}</option>
+                  <option value="best" {{#if (eq feature.condition_stacking "best")}}selected{{/if}}>{{localize "GUM.GrantCondition.Best"}}</option>
+                  <option value="stack" {{#if (eq feature.condition_stacking "stack")}}selected{{/if}}>{{localize "GUM.GrantCondition.Stack"}}</option>
+                </select>
+              </div>
+            </div>
+            <details><summary>{{localize "GUM.GrantCondition.Help"}}</summary><p>{{localize "GUM.GrantCondition.Hint"}}</p></details>
+            </div>
+            {{/if}}
             {{#if (eq feature.type "granted_effect")}}
             <div class="equipment-feature-effect-link">
               <div class="form-group"><label>{{localize "GUM.EquipmentModifier.Fields.LinkedEffect"}}</label><input type="text" name="system.features_data.{{feature.id}}.effect_uuid" value="{{feature.effect_uuid}}" placeholder="{{localize 'GUM.EquipmentModifier.Fields.EffectPlaceholder'}}"/><span class="notes">{{#if feature.effect_name}}{{#if feature.effect_img}}<img src="{{feature.effect_img}}" alt=""/>{{/if}}{{feature.effect_name}}{{else}}{{localize "GUM.EquipmentModifier.Fields.EffectEmpty"}}{{/if}}</span></div>

@@ -1,0 +1,93 @@
+{
+  "format": "gum-item-bundle",
+  "version": 1,
+  "id": "gum-temporal-aurora",
+  "root": "blade",
+  "name": "GUM · Condições de equipamento",
+  "documents": {
+    "blade": {
+      "type": "equipment",
+      "name": "Lâmina da Aurora · Teste temporal",
+      "img": "icons/weapons/swords/sword-runed-glowing.webp",
+      "system": {
+        "quantity": 1,
+        "location": "carried",
+        "description": "<p>Carregada ou equipada, recupera 1 PV por minuto. Equipada, recupera também 1 PF a cada 30 segundos. Guardada, ambas as contagens ficam em pausa.</p>",
+        "eqp_modifiers": {
+          "aurora": {
+            "modifierRef": "vigor",
+            "id": "aurora"
+          }
+        }
+      }
+    },
+    "vigor": {
+      "type": "eqp_modifier",
+      "name": "Vitalidade da Aurora",
+      "img": "icons/svg/regen.svg",
+      "system": {
+        "level": 1,
+        "enabled": true,
+        "adjustment_schema": 1,
+        "features_data": {
+          "hp": {
+            "id": "hp",
+            "type": "granted_condition",
+            "label": "Aurora · Regeneração de PV",
+            "enabled": true,
+            "conditionRef": "hp",
+            "condition_stacking": "best",
+            "lifecycle": "while_carried"
+          },
+          "fp": {
+            "id": "fp",
+            "type": "granted_condition",
+            "label": "Aurora · Recuperação de PF",
+            "enabled": true,
+            "conditionRef": "fp",
+            "condition_stacking": "best",
+            "lifecycle": "while_equipped"
+          }
+        }
+      }
+    },
+    "hp": {
+      "name": "Aurora · Regeneração de PV",
+      "type": "condition",
+      "img": "icons/svg/regen.svg",
+      "system": {
+        "bindingMode": "conditional",
+        "when": "",
+        "effects": []
+      },
+      "flags": {
+        "gum": {
+          "periodic": {
+            "seconds": 60,
+            "amount": 1,
+            "recovery": "hp"
+          }
+        }
+      }
+    },
+    "fp": {
+      "name": "Aurora · Recuperação de PF",
+      "type": "condition",
+      "img": "icons/svg/clockwork.svg",
+      "system": {
+        "bindingMode": "conditional",
+        "when": "",
+        "effects": []
+      },
+      "flags": {
+        "gum": {
+          "periodic": {
+            "seconds": 30,
+            "amount": 1,
+            "recovery": "fp"
+          }
+        }
+      }
+    }
+  }
+}

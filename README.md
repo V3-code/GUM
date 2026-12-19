@@ -26,7 +26,7 @@ As novas versões serão detectadas pelo próprio Foundry. Se preferir, você ta
 ## O que o GUM oferece
 
 - **Ficha completa:** atributos, perícias, vantagens, desvantagens, equipamentos, magias, poderes, recursos e cálculos derivados.
-- **Árvores de talentos** para personagens, equipamentos, vantagens, desvantagens, poderes e magias. Veja [como montar e administrar árvores](docs/talent-trees.pt-BR.md).
+- **Árvores de melhorias** para personagens, equipamentos, vantagens, desvantagens, poderes e magias. Veja [como montar e administrar árvores](docs/talent-trees.pt-BR.md).
 - **Ficha resumida opcional para Monstros/NPCs:** ações agrupadas, defesas ativas, RD visual recolhível, recursos e acesso rápido por favoritos. Veja o [guia da ficha resumida](docs/compact-actor-sheet.pt-BR.md).
 - **Integração com o GCS:** importação de personagens, templates e bibliotecas, preservando nomes e siglas de tipos de dano em português ou inglês sem perder sua equivalência mecânica.
 - **Fontes de conteúdo configuráveis:** cada mesa cria seus próprios compêndios e escolhe quais serão usados pelo sistema; os status do token são configurados diretamente nas opções do mundo.
@@ -72,7 +72,8 @@ https://github.com/V3-code/GUM-Animations/releases/latest/download/module.json
 
 ## Documentação e suporte
 
-- [Árvores de talentos (PT-BR)](docs/talent-trees.pt-BR.md) · [Talent trees (English)](docs/talent-trees.md)
+- [Motor temporal e exemplos importáveis (PT-BR)](docs/motor-temporal.pt-BR.md) · Em desenvolvimento, após a versão 1.7.0-beta.
+- [Árvores de melhorias (PT-BR)](docs/talent-trees.pt-BR.md) · [Upgrade trees (English)](docs/talent-trees.md)
 - [Histórico de alterações](CHANGELOG.md)
 - [Manual de solicitação de testes](docs/test-request-manual.md)
 - [Expressões de valor de Efeitos e Modificadores do Mestre](docs/effect-value-expressions.md)

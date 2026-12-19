@@ -1,3 +1,4 @@
+import { intervalLabel } from "../../module/utils/temporal-indicators.mjs";
 // GUM/scripts/apps/condition-sheet.js
 
 import { EffectBuilder } from "./effect-builder.js";
@@ -5,9 +6,36 @@ import { TriggerBrowser } from "../../module/apps/trigger-browser.js";
 import { WORLD_STATUS_SETTING, normalizeWorldStatusConfiguration } from "../../module/utils/world-status-config.mjs";
 import { buildStatusCatalog, resolveStatusCatalogEntry } from "../../module/utils/status-catalog.mjs";
 import { normalizeConditionEffectLinks } from "../../module/utils/condition-effect-link.mjs";
+import { periodicView, preparePeriodicUpdate } from "../../module/utils/periodic-condition.mjs";
 
 const { ItemSheet } = foundry.appv1.sheets;
 const TextEditorImpl = foundry?.applications?.ux?.TextEditor?.implementation ?? foundry?.applications?.ux?.TextEditor ?? TextEditor;
+
+function confirmPeriodReset(item) {
+    const period = periodicView(item);
+    const t = key => game.i18n.localize("GUM.Period." + key);
+    const escape = value => foundry.utils.escapeHTML(String(value));
+    const elapsed = intervalLabel(period.remainder) || "0 s";
+    const used = period.occurrences.toLocaleString(game.i18n.lang);
+    const content = `<section class="period-reset">
+        <header><i class="fas fa-hourglass-half"></i>
+          <div><small>${t("Trigger")}</small><strong>${escape(item.name)}</strong></div>
+        </header>
+        <div class="reset-values">
+            <div><span>${t("Elapsed")}</span><strong>${elapsed} / ${intervalLabel(period.seconds)}</strong></div>
+            ${period.occurrenceLimit ? `<div><span>${t("Count")}</span><strong>${used} / ${period.occurrenceLimit}</strong></div>` : ""}
+        </div>
+        <p>${t("Reset")}</p>
+    </section>`;
+    return new Promise(resolve => new Dialog({
+        title: t("ResetTitle"), content,
+        buttons: {
+            cancel: { label:game.i18n.localize("GUM.Common.Cancel"), callback:() => resolve(false) },
+            reset: { label:t("ResetAction"), callback:() => resolve(true) }
+        },
+        default:"cancel", close:() => resolve(false)
+    }, { classes:["dialog","gum-period-reset","theme-dark"], width:470, height:"auto" }).render(true));
+}
 
 export class ConditionSheet extends ItemSheet {
     static get defaultOptions() {
@@ -33,6 +61,18 @@ export class ConditionSheet extends ItemSheet {
    async getData(options) {
         const context = await super.getData(options);
         context.system = this.item.system;
+        context.period = periodicView(this.item);
+        if (context.period.remainder) {
+            context.period.elapsedLabel = intervalLabel(context.period.remainder);
+        }
+        context.period.rulesOpen = this._periodRulesOpen ?? false;
+        context.period.intervalLabel = intervalLabel(context.period.seconds);
+        if (context.period.recovery) {
+            const resource = game.i18n.localize(context.period.recovery === "hp" ? "GUM.Passage.HP" : "GUM.Passage.FP");
+            context.period.actionLabel = "+" + context.period.amount + " " + resource;
+        }
+        context.showReview = context.period.pending && game.gum?.temporal?.isAuthority();
+        context.showExpression = !context.period.recovery && context.system.bindingMode !== "status-link";
         context.system.bindingMode = context.system.bindingMode || "conditional";
         if (context.system.triggerOnTurnStartWhileActive === undefined) {
             context.system.triggerOnTurnStartWhileActive = false;
@@ -132,19 +172,10 @@ export class ConditionSheet extends ItemSheet {
                 : "");
         });
 
-        html.find('select[name="system.bindingMode"]').on('change', async (ev) => {
-            const nextMode = ev.currentTarget.value;
-            if (nextMode === "conditional") {
-                await this.item.update({
-                    "system.statusBinding.statusId": "",
-                    "system.statusBinding.enabled": false
-                });
-            } else if (nextMode === "status-link") {
-                await this.item.update({
-                    "system.statusBinding.enabled": true
-                });
-            }
+        html.find(".gum-narrative-rules").on("toggle", event => {
+            this._periodRulesOpen = event.currentTarget.open;
         });
+        html.find(".period-review").on("click", () => game.gum.temporal.review());
 
         // --- ABA DE EFEITOS ---
 
@@ -254,6 +285,17 @@ export class ConditionSheet extends ItemSheet {
         }
         for (const effect of effects) {
             effect.removeOnConditionEnd = ![false, "false", 0, "0", null, undefined].includes(effect.removeOnConditionEnd);
+        }
+        const result = preparePeriodicUpdate(this.item, formData, effects, () => foundry.utils.randomID());
+        if (result.error) {
+            ui.notifications.warn(game.i18n.localize("GUM.Period." + result.error));
+            return this.render(false);
+        }
+        if (result.reset && !await confirmPeriodReset(this.item)) return this.render(false);
+        const mode = formData["system.bindingMode"];
+        if (mode && mode !== this.item.system.bindingMode) {
+            formData["system.statusBinding.enabled"] = mode === "status-link";
+            if (mode !== "status-link") formData["system.statusBinding.statusId"] = "";
         }
         formData["system.effects"] = effects;
         return super._updateObject(event, formData);

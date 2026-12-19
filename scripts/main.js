@@ -1,3 +1,9 @@
+import { createTemporalIndex } from "../module/services/temporal-index.mjs";
+import { worldJournal, canCommitTemporalUpdate } from "../module/services/temporal-journal.mjs";
+import { periodicSignature } from "../module/utils/periodic-condition.mjs";
+import { createTemporalService } from "../module/services/temporal-service.mjs";
+import { inheritedConditions, loadEquipmentConditions, rememberCondition, cleanupEquipmentClocks, equipmentConditionGrants } from "../module/utils/equipment-conditions.mjs";
+import { COMBAT_CLOCK_SETTING, configureCombatTime, createConditionGate } from "../module/utils/combat-time.mjs";
 import { installTalentDeletionGuard } from "../module/services/talent-deletion.mjs";
 import { equipmentLocation } from "../module/utils/equipment-location.mjs";
 import { resolveTalentEffect, talentEffectFlags } from "../module/services/talent-effect.mjs";
@@ -37,7 +43,6 @@ import {
     buildDefenseRollConditionEvent,
     buildRegionConditionEvent,
     buildSceneDarknessConditionEvent,
-    buildWorldTimeConditionEvent,
     collectRegionConditionTransitions
 } from '../module/utils/condition-event-data.mjs';
 import { captureItemResourceChanges } from '../module/utils/item-resource-change.mjs';
@@ -59,6 +64,8 @@ import { getBodyProfile } from "../module/config/body-profiles.js";
 import { calculateDamageResistance, mergeDamageResistance, parseDamageResistanceEffectPath } from "../module/utils/damage-resistance.mjs";
 import { buildEffectiveBodyLocations } from "../module/utils/damage-resistance-locations.mjs";
 import { openTestRequestLauncher } from "../module/apps/test-request-launcher.js";
+import { openTimePassage } from "../module/apps/time-passage.js";
+import { primaryGM, createWorldTimeHandler } from "../module/integrations/world-time.mjs";
 import { activateTestRequestChatListeners, registerTestRequestSocket } from "../module/services/test-request-service.js";
 import { activateRollRequestChatListeners, executeRollRequest, registerRollRequestSocket } from "../module/services/roll-request-service.js";
 import { evaluateBarrierConsequence, isMatchingDamageResistance, normalizeResistanceRoll, normalizeRollRequest } from "../module/utils/roll-request-data.mjs";import { evaluateGurpsRollResult } from "../module/utils/gurps-roll-result.mjs";
@@ -87,7 +94,8 @@ import { ContentSourceConfig } from "../module/apps/content-source-config.js";
 import { WorldStatusConfig } from "../module/apps/world-status-config.js";
 import { installGumApi } from "../module/api/gum-api.mjs";
 import { GUM_API_HOOKS, emitGumLifecycleHook, resolveGumSourceToken } from "../module/api/gum-hooks.mjs";
-import { registerGumRegionEffectBehavior, registerMonksActiveTilesEffectAction } from "../module/integrations/scene-effect-integration.mjs";
+import { applyResolvedRegionResistance, registerGumRegionEffectBehavior, registerMonksActiveTilesEffectAction } from "../module/integrations/scene-effect-integration.mjs";
+import { registerRegionEffectConfig } from "../module/apps/region-effect-config.mjs";
 import { registerDynamicEffectRegionHooks } from "../module/services/dynamic-effect-region-service.mjs";
 import {
     activateEffectItemBridgeCarrier,
@@ -198,6 +206,8 @@ async function reconcileEquipmentModifierGrantedEffects() {
 
 async function syncActorItemAutomations(actor, { mode = "reconcile", refreshPassive = false } = {}) {
     if (!actor || actor.type !== "character") return { errors: [], passiveErrors: [] };
+    await loadEquipmentConditions(actor);
+    await cleanupEquipmentClocks(actor);
     const errors = [];
     const passiveErrors = [];
     const itemIds = new Set(Array.from(actor.items || []).map(item => String(item.id)));
@@ -835,9 +845,10 @@ const add_sub_modifiers = {};
             if (link.system?.type) return link.system;
             return null;
         };
-        const conditions = this.items.filter(i => i.type === "condition"); 
+        const conditions = this.items.filter(i => i.type === "condition").concat(inheritedConditions(this));
         
         for (const condition of conditions) {
+            if (condition.flags?.gum?.periodic) continue;
             if (condition.system?.bindingMode === "status-link") continue;
             if (condition.getFlag("gum", "manual_override")) continue;
             let isConditionActive = false;
@@ -3284,13 +3295,20 @@ function buildEffectApplicationContext(options = {}) {
         "statusBindingStatusId",
         "skipPersistentEffects",
         "skipInstantEffects",
+        "skipDynamicRegionController",
         "durationOverride",
         "applicationId",
         "gumFlags"
     ];
-    return Object.fromEntries(allowedFields
+    const application = Object.fromEntries(allowedFields
         .filter(field => options[field] !== undefined)
         .map(field => [field, options[field]]));
+    // Periodic events are plain data. Keep the original pulse for both silent
+    // resistance and chat replies, without serializing other Foundry events.
+    if (options.eventData?.reason === "periodicInterval") {
+        application.eventData = structuredClone(options.eventData);
+    }
+    return application;
 }
 
 async function _promptActivationResistance(effectItem, targetToken, sourceActor, originItem, effectLinkId, options = {}) {
@@ -3460,10 +3478,13 @@ Hooks.once('init', async function() {
 
     if (!registerGumRegionEffectBehavior()) {
         console.warn("GUM | A API de comportamentos de Região não está disponível nesta versão do Foundry.");
+    } else if (!registerRegionEffectConfig({ EffectBrowser })) {
+        console.warn("GUM | Usando o formulário padrão de comportamento de Região.");
     }
     CONFIG.Actor.documentClass = GurpsActor;
 
     registerSystemSettings();
+    configureCombatTime(CONFIG.time, game.settings.get("gum", COMBAT_CLOCK_SETTING));
     const movementRulerRegistered = registerMovementRulerIntegration(CONFIG, {
         generation: game.release?.generation
     });
@@ -3590,6 +3611,7 @@ Hooks.once('init', async function() {
     // Modificadores de rolagem ficam disponíveis via compêndio quando
     // flags.gum.useDefaultModifiers está marcado, sem serem copiados para a ficha.
     Hooks.on("createActor", async (actor, options, userId) => {
+        if (actor.type === "character") await loadEquipmentConditions(actor);
         if (game.user.id !== userId) return;
         if (actor.type !== "character") return;
         if (actor.items.some(item => hasEquipmentAbility(item) || equipmentAbilityOrigin(item))) await syncEquipmentAbilities(actor);
@@ -3656,6 +3678,7 @@ Hooks.once('init', async function() {
     // Capture o valor anterior para emitir cruzamentos de PV/PF independentemente
     // da origem da atualização (ficha, macro, efeito ou dano).
     Hooks.on("preUpdateActor", (actor, data, options = {}) => {
+        if (options.gumTemporalGuard && (!isPrimaryActiveGM() || !canCommitTemporalUpdate(actor, options.gumTemporalGuard))) return false;
         if (options.gumSkipResourceChangeEvents) return;
         options.gumResourceChangeEvents = captureActorResourceChanges(actor, data, {
             eventData: options.gumEventData,
@@ -3665,6 +3688,7 @@ Hooks.once('init', async function() {
 
     // Gatilho principal para quando os dados do ator mudam (HP, etc.)
     Hooks.on("updateActor", async (actor, data, options = {}, userId) => {
+        if (options.gumClockOnly) return;
         if (game.user.id !== userId) return;
         try {
             await processConditions(actor, options.gumEventData);
@@ -3696,6 +3720,8 @@ Hooks.once('init', async function() {
     });
 
 Hooks.on("createItem", async (item, options, userId) => {
+        if (item.type === "condition" && !item.parent) await refreshEquipmentConditionSource(item);
+        if (item.type === "equipment" && item.parent?.documentName === "Actor") await loadEquipmentConditions(item.parent);
         invalidateHybridItemIndex();
         if (game.user.id === userId && item.type === "effect") {
             await ensureEffectItemBridge(item).catch(error => {
@@ -3731,9 +3757,19 @@ Hooks.on("createItem", async (item, options, userId) => {
         await syncEquipmentModifierGrantedEffects(item);
         await syncItemStateEffects(item, { assumeInactive: true });
         if (hasEquipmentAbility(item)) await syncEquipmentAbilities(actor);
+        if (item.type === "equipment" && inheritedConditions(actor).some(c=>c.equipmentOrigin.gearId === item.id)) await processConditions(actor);
     });
 
     Hooks.on("preUpdateItem", (item, changes, options = {}) => {
+        // Include direct edits from the effect browser, drag/drop and rich text.
+        if (item.type === "condition" && item.flags?.gum?.periodic && game.ready) {
+            const proposed = item.clone(changes, { keepId:true });
+            if (periodicSignature(item) !== periodicSignature(proposed)
+                && temporalService.hasPendingSource(item)) {
+                ui.notifications.warn(game.i18n.localize("GUM.Period.Pending"));
+                return false;
+            }
+        }
         const quantity = changes["system.quantity"] ?? changes.system?.quantity;
         if (item.type === "equipment" && Number(quantity) > 1 && hasEquipmentTalentUpgrades(item)) {
             ui.notifications.warn(game.i18n.localize("GUM.Talents.UpgradedEquipmentStack"));
@@ -3747,6 +3783,8 @@ Hooks.on("createItem", async (item, options, userId) => {
     });
 
     Hooks.on("updateItem", async (item, changes, options, userId) => {
+        if (item.type === "condition" && !item.parent) await refreshEquipmentConditionSource(item);
+        if (item.type === "equipment" && item.parent?.documentName === "Actor") await loadEquipmentConditions(item.parent);
         invalidateHybridItemIndex();
         if (game.user.id === userId && item.type === "effect" && !options.gumEffectBridgeSync) {
             await ensureEffectItemBridge(item).catch(error => {
@@ -3786,6 +3824,7 @@ Hooks.on("createItem", async (item, options, userId) => {
             }
         }
         if (item.type === "equipment" && hasEquipmentGrantRelevantChange(changes)) {
+            await cleanupEquipmentClocks(actor);
             await syncEquipmentModifierGrantedEffects(item);
         }
         if (item.type === "equipment" && (hasEquipmentAbility(item) || actor.items.some(entry => equipmentAbilityOrigin(entry)?.equipmentId === item.id))) {
@@ -3810,12 +3849,18 @@ Hooks.on("createItem", async (item, options, userId) => {
     });
 
    Hooks.on("deleteItem", async (item, options, userId) => {
+        if (item.type === "condition" && !item.parent) await refreshEquipmentConditionSource(item,true);
         invalidateHybridItemIndex();
         // Só executa para o usuário que fez a ação e se o item pertencia a um ator
         if (game.user.id !== userId || !item.parent) return;
 
         const actor = item.parent; // Define o ator uma vez
         const deletedItemId = item.id; // ID do item que foi removido
+        if (item.type === "equipment") await cleanupEquipmentClocks(actor);
+        if (item.type === "condition" && actor.flags?.gum?.temporal?.[deletedItemId]
+            && !actor.flags.gum.temporal[deletedItemId].pending) {
+            await actor.update({ ["flags.gum.temporal.-=" + deletedItemId]: null }, { gumClockOnly: true });
+        }
         await removeAllStateEffectsForItem(item);
         if (hasEquipmentAbility(item)) await syncEquipmentAbilities(actor);
 
@@ -4277,7 +4322,7 @@ async function processResistanceSocketResult(payload) {
             const targets = targetToken ? [targetToken.object || targetToken] : buildActorEffectTargets(actor);
             const applicationContext = payload.context?.applicationContext
                 || (payload.context?.conditionId ? { conditionId: payload.context.conditionId, conditionActivationMode: payload.context.conditionActivationMode || null } : {});
-            await applySingleEffect(effectItem, targets, { actor: request.origin.sourceActorUuid ? await fromUuid(request.origin.sourceActorUuid).catch(() => null) : null, origin: request.origin.sourceItemUuid ? await fromUuid(request.origin.sourceItemUuid).catch(() => effectItem) : effectItem, actionIds: barrier.actionIds, ...applicationContext });
+            await applyResolvedRegionResistance(applySingleEffect, effectItem, targets, { actor: request.origin.sourceActorUuid ? await fromUuid(request.origin.sourceActorUuid).catch(() => null) : null, origin: request.origin.sourceItemUuid ? await fromUuid(request.origin.sourceItemUuid).catch(() => effectItem) : effectItem, actionIds: barrier.actionIds, ...applicationContext });
         }
         return;
     }
@@ -4317,7 +4362,7 @@ async function processResistanceSocketResult(payload) {
         const originActor = context.sourceActorId ? game.actors.get(context.sourceActorId) : null;
         const applicationContext = context.applicationContext
             || (context.mode === "condition" && context.conditionId ? { conditionId: context.conditionId, conditionActivationMode: context.conditionActivationMode || null } : {});
-                await applySingleEffect(effectItem, targets, { actor: originActor, origin: originItem || effectItem, actionIds: barrier.actionIds, ...applicationContext });
+        await applyResolvedRegionResistance(applySingleEffect, effectItem, targets, { actor: originActor, origin: originItem || effectItem, actionIds: barrier.actionIds, ...applicationContext });
         effectApplied = true;
         consequenceLabel = game.i18n.localize("GUM.RollRequest.EffectApplied");
     } else if (isReroll && wasEffectApplied) {
@@ -4646,7 +4691,7 @@ export const evaluateNumericFormula = (rawValue, { actor = null, eventData = nul
  * - Previne loops de reavaliação.
  * @param {Actor} actor O ator a ser processado.
  */
-let evaluatingActors = new Set(); 
+const evaluateConditionEvent = createConditionGate();
 const conditionEventDeduper = new ConditionEventDeduper();
 const processingStatusBindingActors = new Set();
 const STATUS_BINDINGS_CACHE_TTL_MS = 15_000;
@@ -4726,11 +4771,8 @@ const loadStatusBindingRules = async () => {
     return statusRules;
 };
 
-const getPrimaryActiveGM = () => game.users?.activeGM
-    || Array.from(game.users || []).filter(user => user.active && user.isGM).sort((a, b) => a.id.localeCompare(b.id))[0]
-    || null;
-
-const isPrimaryActiveGM = () => getPrimaryActiveGM()?.id === game.user?.id;
+const getPrimaryActiveGM = () => primaryGM(game.users);
+const isPrimaryActiveGM = () => Boolean(game.user?.isGM && game.user.active && getPrimaryActiveGM()?.id === game.user.id);
 
 const isStatusBindingAuthority = (actor) => {
     const activeGM = getPrimaryActiveGM();
@@ -4869,6 +4911,16 @@ async function synchronizeWorldStatusRuntime(rows) {
     if (globalThis.canvas?.tokens?.hud?.rendered) globalThis.canvas.tokens.hud.render(true);
 }
 
+async function refreshEquipmentConditionSource(item, deleted = false) {
+    rememberCondition(item, deleted);
+    for (const actor of getWorldStatusRuntimeActors()) {
+        if (!equipmentConditionGrants(actor).some(grant=>grant.uuid === item.uuid)) continue;
+        actor.prepareData();
+        if (isPrimaryActiveGM()) await processConditions(actor);
+        actor.sheet?.render(false);
+    }
+}
+
 async function processConditions(actor, eventData = null) {
     // FOCO ÚNICO: Avaliar ITENS de Condição e executar ações únicas (macro, chat, flag)
     // baseadas na MUDANÇA DE ESTADO desses ITENS.
@@ -4876,12 +4928,18 @@ async function processConditions(actor, eventData = null) {
     
     if (!isActorContextAvailable(actor)) return;
     const evaluationKey = getActorEvaluationKey(actor);
-    if (!evaluationKey || evaluatingActors.has(evaluationKey)) return;
-    if (!conditionEventDeduper.claim(evaluationKey, eventData?.eventId)) return;
-    evaluatingActors.add(evaluationKey);
+    return evaluateConditionEvent(evaluationKey, eventData, async () => {
+        if ((eventData?.type === "world_time" || eventData?.type === "combat") && !isPrimaryActiveGM()) return false;
+        if (!isActorContextAvailable(actor)) return;
+        if (!conditionEventDeduper.claim(evaluationKey, eventData?.eventId)) return;
+        return evaluateActorConditions(actor, eventData);
+    });
+}
 
+async function evaluateActorConditions(actor, eventData) {
  try {
-        const conditions = actor.items.filter(i => i.type === "condition");
+        const conditions = actor.items.filter(i => i.type === "condition").concat(inheritedConditions(actor, {exits:true}));
+        if (eventData?.periodicItemId && !conditions.some(c=>c.id === eventData.periodicItemId)) return false;
 const conditionTarget = buildActorEffectTarget(actor);
         const normalizeEffectPath = (path) => {
             if (!path || typeof path !== "string") return path;
@@ -4913,7 +4971,9 @@ const conditionTarget = buildActorEffectTarget(actor);
         // --- Loop para avaliar Condições e disparar ações únicas ---
         for (const condition of conditions) {
              if (condition.system?.bindingMode === "status-link") continue;
-             const isEventDriven = isEventDrivenCondition(condition);
+             const periodic = Boolean(condition.flags?.gum?.periodic);
+             if (eventData?.periodicItemId ? !periodic || condition.id !== eventData.periodicItemId : periodic) continue;
+             const isEventDriven = periodic || isEventDrivenCondition(condition);
              const wasActive = condition.getFlag("gum", "wasActive") || false;
              const isManuallyDisabled = condition.getFlag("gum", "manual_override") || false;
              let isConditionActiveNow = false;
@@ -4921,6 +4981,7 @@ const conditionTarget = buildActorEffectTarget(actor);
                  isConditionActiveNow = !condition.system.when
                      || Function("actor", "game", "eventData", `return (${condition.system.when})`)(actor, game, eventData);
              } catch (e) {
+                 if (periodic) throw e;
                  isConditionActiveNow = false;
              }
 
@@ -4979,9 +5040,10 @@ const conditionTarget = buildActorEffectTarget(actor);
 
              if (shouldExecuteActivation) { // Condição acabou de LIGAR OU gatilho pulsado
                      for (const link of effectLinks) {
-                        if (!shouldExecuteConditionEffectLink(link, execution)) continue;
+                        if (!periodic && !shouldExecuteConditionEffectLink(link, execution)) continue;
                         if(!link.uuid) continue; // Pula se não for um link válido
                         const effectItem = await fromUuid(link.uuid); // Carrega o Item Efeito original
+                        if (periodic && !effectItem?.system) throw new Error("Missing periodic effect " + link.uuid);
                         if (!effectItem?.system) continue;
                         const requiresResistance = effectItem.system?.resistanceRoll?.isResisted;
                         if (requiresResistance) {
@@ -5020,6 +5082,7 @@ await applySingleEffect(effectItem, [conditionTarget], {
                                 stackingDomain: "condition",
                                 conditionId: condition.id,
                                 conditionActivationMode,
+                                ...(periodic ? { eventData: structuredClone(eventData) } : {}),
                                 skipPersistentEffects
                             });
                         }
@@ -5119,12 +5182,11 @@ await applySingleEffect(effectItem, [conditionTarget], {
                      }
                  }
         } // Fim do loop de Conditions
+        return true;
 
         // Nenhuma lógica de sincronização de ícones ('toggleStatusEffect') aqui.
     } catch (error) {
         if (!isMissingSyntheticActorContextError(error, actor)) throw error;
-    } finally {
-        evaluatingActors.delete(evaluationKey); // Libera este contexto de ator para a próxima avaliação
     }
 }
 
@@ -5593,18 +5655,21 @@ Hooks.on("getSceneControlButtons", (controls) => {
     };
     const requestTestTool = { name: "request-test", title: "Solicitar Teste", icon: "fas fa-dice", visible: true,
         onChange: () => openTestRequestLauncher(), button: true };
+    const timeTool = { name: "gum-time-passage", title: game.i18n.localize("GUM.Passage.Title"),
+        icon: "fas fa-hourglass-half", visible: true, onChange: () => openTimePassage(), button: true };
 
     // 5. INJEÇÃO SEGURA NA LISTA DE FERRAMENTAS
     const toolsCollection = targetLayer.tools;
 
     if (Array.isArray(toolsCollection)) {
         // V12: É um Array
-        toolsCollection.push(gmScreenTool, requestTestTool);
+        toolsCollection.push(gmScreenTool, requestTestTool, timeTool);
     } 
     else if (toolsCollection instanceof Map) {
         // V13 (Possível): É um Map
         toolsCollection.set("gm-screen", gmScreenTool);
         toolsCollection.set("request-test", requestTestTool);
+        toolsCollection.set(timeTool.name, timeTool);
     } 
     else if (typeof toolsCollection === 'object') {
         // V13 (Provável): É um Objeto
@@ -5613,6 +5678,7 @@ Hooks.on("getSceneControlButtons", (controls) => {
             toolsCollection["gm-screen"] = gmScreenTool;
         }
         if (!toolsCollection["request-test"]) toolsCollection["request-test"] = requestTestTool;
+        toolsCollection[timeTool.name] = timeTool;
     } 
     else {
         console.error("GUM | Formato desconhecido para 'layer.tools':", toolsCollection);
@@ -5702,6 +5768,7 @@ Hooks.on("moveToken", async (token, movement, operation = {}, user) => {
 });
 
 Hooks.on("createToken", async (token, options = {}, userId) => {
+    if (!token.actorLink && token.actor) await loadEquipmentConditions(token.actor);
     if (game.user.id !== userId || !isActorContextAvailable(token?.actor)) return;
     if (!token.actorLink && token.actor.items.some(item => hasEquipmentAbility(item) || equipmentAbilityOrigin(item))) await syncEquipmentAbilities(token.actor);
     for (const region of Array.from(token.regions ?? [])) {
@@ -5733,17 +5800,17 @@ Hooks.on("updateScene", async (scene, changes, options = {}, userId) => {
     await dispatchConditionEvent(collectSceneConditionActors(scene), eventData);
 });
 
-Hooks.on("updateWorldTime", async (worldTime, dt, options = {}, userId) => {
-    const isAuthority = userId ? game.user.id === userId : isPrimaryActiveGM();
-    if (!isAuthority) return;
-    const eventData = buildWorldTimeConditionEvent({
-        eventId: foundry.utils.randomID(),
-        worldTime,
-        delta: dt,
-        components: game.time?.components
-    });
-    await dispatchConditionEvent(getWorldStatusRuntimeActors(), eventData);
+const temporalIndex = createTemporalIndex(getWorldStatusRuntimeActors, Hooks);
+const temporalService = createTemporalService({
+    authority: isPrimaryActiveGM, actors: temporalIndex.actors, candidates: temporalIndex.periodic,
+    pulse: processConditions, journal: worldJournal()
 });
+
+Hooks.on("updateWorldTime", createWorldTimeHandler({
+    authority: isPrimaryActiveGM, service: temporalService,
+    time: () => game.time, randomId: () => foundry.utils.randomID(),
+    legacy: event => dispatchConditionEvent(temporalIndex.legacy(), event)
+}));
 
 // 5. MUDANÇAS DIRETAS EM EFEITOS ATIVOS (remoção)
 // Mantemos somente a remoção aqui para evitar renders intermediários durante
@@ -5991,6 +6058,19 @@ Hooks.on("createActiveEffect", async (effect, options = {}, userId) => {
 Hooks.on("canvasReady", refreshGMScreen); // Quando muda de mapa
 
 Hooks.once("ready", async () => {
+    game.gum.temporal = Object.freeze({ recovery:temporalService.recovery, recover:temporalService.recover, review: temporalService.review, pending: temporalService.pending,
+        preview: temporalService.preview, apply: temporalService.apply, isAuthority: isPrimaryActiveGM });
+    for (const actor of getWorldStatusRuntimeActors()) {
+        const grants = await loadEquipmentConditions(actor);
+        if (!grants.length && !Object.keys(actor.flags?.gum?.equipmentConditions ?? {}).length) continue;
+        actor.prepareData();
+        if (isPrimaryActiveGM()) {
+            await cleanupEquipmentClocks(actor);
+            await processConditions(actor);
+        }
+    }
+    if (temporalService.unfinished()) ui.notifications.warn(game.i18n.localize("GUM.Time.Incomplete"));
+    else if (isPrimaryActiveGM() && temporalService.pending().length) ui.notifications.warn(game.i18n.localize("GUM.Time.Remaining"));
     if (isPrimaryActiveGM()) {
         await synchronizeWorldEffectItemBridges().catch(error => {
             console.error("GUM | Falha ao sincronizar as pontes ActiveEffect dos Itens Efeito.", error);

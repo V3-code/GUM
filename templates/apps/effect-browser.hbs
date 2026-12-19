@@ -79,7 +79,7 @@
 
     <footer class="browser-footer">
         <button type="submit">
-            <i class="fas fa-check"></i> {{localize "GUM.EffectBrowser.AddSelected"}}
+            <i class="fas fa-check"></i> {{#if singleSelection}}{{localize "GUM.SceneEffects.Region.Select"}}{{else}}{{localize "GUM.EffectBrowser.AddSelected"}}{{/if}}
         </button>
     </footer>
 
