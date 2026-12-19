@@ -3,6 +3,7 @@ import { getBodyProfile } from "../config/body-profiles.js";
 import { buildGCSActorReconciliation } from "../utils/gcs-actor-reconciliation.mjs";
 import { canUserCreateActors, canUserImportIntoActor } from "../utils/actor-creation-permission.mjs";
 import { contentSourceService } from "../services/content-source-service.mjs";
+import { collectTalentDependencies, hasTalentData, libraryLinks, relocateLibrary } from "../utils/talent-library.mjs";
 import { prepareGCSActorItemChanges } from "../utils/gcs-container-reconciliation.mjs";
 import { buildCompendiumLibraryExport, parseCompendiumLibraryExport, previewCompendiumJsonSynchronization, sortCompendiumFoldersParentFirst } from "../utils/compendium-library-json.mjs";
 import { GUM_ITEM_BUNDLE_VERSION, parseItemBundle, prepareItemBundle, previewItemBundleSynchronization, stableBundleDocumentId } from "../utils/item-bundle-json.mjs";
@@ -145,11 +146,36 @@ export async function importFromJson({ pack: fixedPack = null } = {}) {
             }
         }
 
+        const incoming = importEntries.map(entry => entry.itemData);
+        let links;
+        const unresolved = [];
+        if (isCompendiumJson && incoming.some(hasTalentData)) {
+            try {
+                links = libraryLinks(incoming, portableLibrary?.sourceCollection, portableLibrary?.dependencies);
+                for (const [uuid, target] of links.external) {
+                    const found = await resolveLibraryItem(uuid);
+                    if (!found || (target.type && found.type !== target.type)) unresolved.push({ uuid, ...target });
+                }
+            } catch (error) {
+                return ui.notifications.error(escapeImportHTML(error.message));
+            }
+        }
+        const linkPreview = links && (links.internal.size || links.external.size) ? `
+            <section class="gum-import-links">
+                <strong><i class="fas fa-link"></i> ${t("TreeLinks")}</strong>
+                <p>${format("LinkedCounts", { local: links.internal.size, external: links.external.size - unresolved.length })}</p>
+                ${unresolved.length ? `<p class="gum-import-sync-warning">${t("MissingLinks")}</p>
+                    ${unresolved.map(({ uuid, name }, index) => `<label>
+                        <b>${escapeImportHTML(name || uuid)}</b><small>${escapeImportHTML(uuid)}</small>
+                        <input type="text" data-link-index="${index}" placeholder="${t("LinkPlaceholder")}">
+                    </label>`).join("")}` : ""}
+            </section>` : "";
+
         // 6. Pergunta ao usuário para qual compêndio importar
         const allItemPacks = game.packs.filter(p => p.metadata.type === "Item");
 
         const packOptions = allItemPacks.map(pack => {
-            return `<option value="${pack.collection}">${pack.title}</option>`;
+            return `<option value="${escapeImportHTML(pack.collection)}">${escapeImportHTML(pack.title)}</option>`;
         }).join('');
 
         const inferredType = inferGCSLibraryItemType(extension, importEntries, fixedPack);
@@ -183,19 +209,24 @@ export async function importFromJson({ pack: fixedPack = null } = {}) {
                 <label>${t("NewCompendiumName")}</label><input type="text" name="new-compendium-name" value="${escapeImportHTML(file.name.replace(/\.[^.]+$/, ""))}">
             </div>` : ""}`;
 
+        const trees = incoming.filter(item => item?.type === "talent_tree");
+        const cards = trees.reduce((sum, tree) => sum + (tree.system?.nodes?.length ?? 0), 0);
+        const summaryTitle = importEntries.length === 1 ? t("OneItem") : format("ItemsFound", { count: importEntries.length });
         new Dialog({
             title: t("SelectImportDestination"),
             content: `
                 <form class="gum-compendium-import-form">
                     <div class="gum-import-file-summary">
                         <i class="fas fa-file-import"></i>
-                        <span><strong>${format("ItemsFound", { count: importEntries.length })}</strong><small>${escapeImportHTML(file.name)}</small></span>
+                        <span><strong>${summaryTitle}</strong><small>${escapeImportHTML(file.name)}</small></span>
+                        ${trees.length ? `<b class="gum-import-tree-count"><i class="fas fa-sitemap"></i> ${format("TreeCounts", { trees: trees.length, cards })}</b>` : ""}
                     </div>
                     ${typeField}
                     ${destinationFields}
                     ${itemBundle ? `<p class="hint"><strong>${t("BundleTitle")}</strong> ${format("BundleHint", { root: itemBundle.documents[itemBundle.root].name })}</p>` : ""}
                     ${(isCompendiumJson || itemBundle) ? `
                     <section class="gum-import-sync-preview" data-sync-preview aria-live="polite"></section>
+                    ${linkPreview}
                     ` : ""}
                     ${isCompendiumJson ? `
                     <div class="form-group gum-import-remove-missing" style="margin-top: 10px;">
@@ -214,6 +245,16 @@ export async function importFromJson({ pack: fixedPack = null } = {}) {
                     callback: async (html) => {
                         const mode = fixedPack ? "fixed" : html.find('[name="destination-mode"]:checked').val();
                         let pack = fixedPack;
+                        const overrides = new Map();
+                        for (const [index, target] of unresolved.entries()) {
+                            const value = String(html.find(`[data-link-index="${index}"]`).val() || "").trim();
+                            if (!value) continue;
+                            const replacement = await resolveLibraryItem(value);
+                            if (!replacement || (target.type && replacement.type !== target.type)) {
+                                return ui.notifications.error(format("InvalidLink", { name: escapeImportHTML(target.name || target.uuid) }));
+                            }
+                            overrides.set(target.uuid, replacement.uuid);
+                        }
                         if (mode === "existing") pack = game.packs.get(html.find('[name="compendium-target"]').val());
                         if (mode === "new") {
                             const label = String(html.find('[name="new-compendium-name"]').val() || "").trim();
@@ -227,8 +268,9 @@ export async function importFromJson({ pack: fixedPack = null } = {}) {
                         if (itemBundle) {
                             await synchronizeItemBundle(pack, itemBundle);
                         } else if (isCompendiumJson) {
-                            const removeMissing = Boolean(html.find('input[name="remove-missing"]').prop('checked'));
-                            await synchronizeCompendiumJson(pack, importEntries, {
+                            const removeMissing = mode !== "new" && Boolean(html.find('input[name="remove-missing"]').prop('checked'));
+                            const documents = links ? relocateLibrary(incoming, links, pack.collection, overrides) : incoming;
+                            await synchronizeCompendiumJson(pack, documents, {
                                 removeMissing,
                                 folders: portableLibrary ? compendiumFolders : null
                             });
@@ -246,11 +288,21 @@ export async function importFromJson({ pack: fixedPack = null } = {}) {
             default: "import",
             render: html => {
                 const preview = html.find("[data-sync-preview]");
+                html.find("[data-link-index]").on("dragover", event => event.preventDefault()).on("drop", event => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    const editor = foundry.applications.ux.TextEditor;
+                    const { uuid, type } = (editor.implementation ?? editor).getDragEventData(event.originalEvent);
+                    if (type === "Item" && uuid) event.currentTarget.value = uuid;
+                });
+                let request = 0;
                 const updateSyncPreview = async pack => {
+                    const current = ++request;
                     if (!preview.length) return;
-                    if (!pack) return preview.empty();
+                    if (!pack && itemBundle) return preview.empty();
                     try {
-                        const existingDocuments = await pack.getDocuments();
+                        const existingDocuments = pack ? await pack.getDocuments() : [];
+                        if (current !== request) return;
                         const preparedBundle = itemBundle ? prepareItemBundle(itemBundle, pack.collection) : null;
                         const summary = itemBundle
                             ? previewItemBundleSynchronization(existingDocuments, preparedBundle)
@@ -272,12 +324,14 @@ export async function importFromJson({ pack: fixedPack = null } = {}) {
                             <div><dt>${t("BundleFoldersCreate")}</dt><dd>${folderSummary.creates}</dd></div>` : ""}
                         </dl>${collision}`);
                     } catch (error) {
+                        if (current !== request) return;
                         console.warn("GUM | Unable to preview compendium synchronization:", error);
                         preview.html(`<p class="gum-import-sync-warning">${t("SyncPreviewUnavailable")}</p>`);
                     }
                 };
                 const updateSelectedPackPreview = () => {
                     const mode = fixedPack ? "fixed" : html.find('[name="destination-mode"]:checked').val();
+                    html.find(".gum-import-remove-missing").toggle(mode !== "new");
                     const pack = fixedPack || (mode === "existing" ? game.packs.get(html.find('[name="compendium-target"]').val()) : null);
                     return updateSyncPreview(pack);
                 };
@@ -292,7 +346,8 @@ export async function importFromJson({ pack: fixedPack = null } = {}) {
             }
         }, {
             classes: ["dialog", "gum", "gum-compendium-import-dialog"],
-            width: 620
+            width: 620,
+            height: "auto"
         }).render(true);
     };
 
@@ -4478,6 +4533,11 @@ function sanitizeFileName(name = "export") {
         .toLowerCase() || "export";
 }
 
+async function resolveLibraryItem(uuid) {
+    const item = await fromUuid(uuid).catch(() => null);
+    return item?.documentName === "Item" && item.visible !== false ? item : null;
+}
+
 async function exportSelectedCompendium(pack) {
     try {
         const documents = await pack.getDocuments();
@@ -4486,6 +4546,23 @@ async function exportSelectedCompendium(pack) {
         }
 
         const data = buildCompendiumLibraryExport(pack, documents);
+        if (data.documents.some(hasTalentData)) {
+            const { included, missing } = await collectTalentDependencies(data, resolveLibraryItem);
+            const t = key => game.i18n.localize("GUM.LibraryImport." + key);
+            if (missing.length) ui.notifications.warn(game.i18n.format("GUM.LibraryImport.ExportMissing", { count: missing.length }));
+            if (included.length) {
+                const include = await Dialog.confirm({
+                    title: t("TreeLinks"),
+                    content: `<p>${t("IncludeLinks")}</p><ul style="max-height:30vh;overflow:auto">${included.map(({ data }) =>
+                        `<li>${escapeImportHTML(data.name)}</li>`).join("")}</ul>`,
+                    defaultYes: true
+                });
+                if (include) {
+                    data.dependencies = included.map(({ uuid, data }) => ({ uuid, id: data._id }));
+                    data.documents.push(...included.map(entry => entry.data));
+                }
+            }
+        }
         const safeName = sanitizeFileName(pack.metadata.label || pack.metadata.name);
         downloadJsonFile(data, `gum_${safeName}.json`);
         ui.notifications.info(`Exportação concluída! ${data.documents.length} registros e ${data.folders.length} pastas de "${pack.title}" foram exportados.`);
@@ -4663,7 +4740,7 @@ async function confirmAndClearCompendium(pack) {
 
 const ITEM_BUNDLE_FOLDER_TYPES = new Set([
     "advantage", "disadvantage", "skill", "equipment", "money_source", "spell", "power",
-    "modifier", "condition", "effect", "trigger", "eqp_modifier", "gm_modifier", "template"
+    "modifier", "condition", "effect", "trigger", "eqp_modifier", "gm_modifier", "template", "talent_tree"
 ]);
 
 function getBundleFolderMarker(folder) {
@@ -4863,9 +4940,8 @@ export async function synchronizeItemBundle(pack, bundleData, {
 }
 
 /** Sincroniza uma exportação do Foundry sem alterar IDs ou criar duplicatas. */
-async function synchronizeCompendiumJson(pack, importEntries, { removeMissing = false, folders = null } = {}) {
+async function synchronizeCompendiumJson(pack, incoming, { removeMissing = false, folders = null } = {}) {
     const originalLocked = Boolean(pack.locked);
-    const incoming = importEntries.map(entry => entry.itemData);
     const incomingIds = new Set(incoming.map(document => document._id));
     let updated = 0;
     let created = 0;
@@ -4887,11 +4963,24 @@ async function synchronizeCompendiumJson(pack, importEntries, { removeMissing = 
         const allowedTypes = expectedMappedType ? new Set([expectedMappedType]) : existingTypes;
         const incomingTypes = new Set(incoming.map(document => document.type).filter(Boolean));
 
-        if (incoming.length && incomingTypes.size !== 1) {
+        const mixedTree = incoming.some(hasTalentData) && !expectedMappedType;
+        if (removeMissing && incoming.some(hasTalentData)) {
+            const remaining = libraryLinks(incoming, pack.collection).external;
+            if ([...remaining.keys()].some(uuid => uuid.startsWith(`Compendium.${pack.collection}.Item.`))) {
+                throw new Error(game.i18n.localize("GUM.LibraryImport.LinkedRemoval"));
+            }
+        }
+        const byId = new Map(existingDocuments.map(doc => [doc.id, doc]));
+        for (const doc of incoming) {
+            if (byId.has(doc._id) && byId.get(doc._id).type !== doc.type) {
+                throw new Error(game.i18n.localize("GUM.LibraryImport.LinkCollision"));
+            }
+        }
+        if (incoming.length && incomingTypes.size !== 1 && !mixedTree) {
             throw new Error("O JSON de compêndio deve conter um único tipo de Item.");
         }
         const [incomingType] = incomingTypes;
-        if (incoming.length && allowedTypes.size && !allowedTypes.has(incomingType)) {
+        if (incoming.length && !mixedTree && allowedTypes.size && !allowedTypes.has(incomingType)) {
             throw new Error(`Tipo incompatível: o JSON contém "${incomingType}", mas o compêndio "${pack.title}" contém/espera ${[...allowedTypes].map(type => `"${type}"`).join(", ")}.`);
         }
 

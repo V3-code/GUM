@@ -2,7 +2,7 @@ export const GUM_ITEM_BUNDLE_FORMAT = "gum-item-bundle";
 export const GUM_ITEM_BUNDLE_VERSION = 1;
 export const GUM_ITEM_BUNDLE_ITEM_TYPES = Object.freeze([
   "advantage", "disadvantage", "skill", "equipment", "money_source", "spell", "power",
-  "modifier", "condition", "effect", "trigger", "eqp_modifier", "gm_modifier", "template"
+  "modifier", "condition", "effect", "trigger", "eqp_modifier", "gm_modifier", "template", "talent_tree"
 ]);
 
 const ITEM_TYPE_SET = new Set(GUM_ITEM_BUNDLE_ITEM_TYPES);
@@ -132,7 +132,8 @@ function validateReferenceLocation(value, context, path) {
   const allowed = reference === "effectRef"
     ? isEffectReferencePath(documentType, value, path)
     : reference === "conditionRef"
-      ? isConditionReferencePath(path)
+      ? isConditionReferencePath(path) || (documentType === "eqp_modifier" && value.type === "granted_condition"
+          && pathEquals(path, "system", "features_data", "*"))
       : reference === "modifierRef"
         ? documentType === "equipment" && pathEquals(path, "system", "eqp_modifiers", "*")
         : TRAIT_MODIFIER_ITEM_TYPES.has(documentType) && pathEquals(path, "system", "modifiers", "*");
@@ -195,6 +196,27 @@ function resolveLocalReferences(value, context, path = []) {
   }
   if (!isObject(value)) return value;
 
+  if (context.documentType === "talent_tree" && pathEquals(path, "system", "nodes", "*")
+    && (Object.hasOwn(value, "sourceRef") || Object.hasOwn(value, "linkedEffectRef"))) {
+    const { sourceRef, linkedEffectRef, ...node } = value;
+    if (sourceRef !== undefined) {
+      const target = getReferenceTarget(context.bundle, sourceRef, node.reward?.type, path);
+      if (target.type === "talent_tree") throw new Error("A tree cannot grant another tree as an item.");
+      node.sourceUuid = context.uuidByKey.get(sourceRef);
+      if (!node.reward) {
+        const { name, type, img, system, effects } = resolveLocalReferences(clone(target), {
+          ...context, documentKey: sourceRef, documentType: target.type
+        });
+        node.reward = { name, type, img, system, effects };
+      }
+    }
+    if (linkedEffectRef !== undefined) {
+      const target = getReferenceTarget(context.bundle, linkedEffectRef, "effect", path);
+      node.linkedEffect = { uuid: context.uuidByKey.get(linkedEffectRef), name: target.name, img: target.img };
+    }
+    return resolveLocalReferences(node, context, path);
+  }
+
   validateReferenceLocation(value, context, path);
 
   if (Object.prototype.hasOwnProperty.call(value, "traitModifierRef")) {
@@ -253,6 +275,13 @@ function resolveLocalReferences(value, context, path = []) {
   if (Object.prototype.hasOwnProperty.call(value, "conditionRef")) {
     const key = requiredText(value.conditionRef, `conditionRef at ${path.join(".")}`);
     const target = getReferenceTarget(context.bundle, key, "condition", path);
+    if (value.type === "granted_condition") {
+      resolved.condition_uuid = context.uuidByKey.get(key);
+      resolved.condition_name = target.name;
+      resolved.condition_img = target.img;
+      resolved.id ||= linkedEntryId(context.bundle, context.documentKey, path);
+      return resolved;
+    }
     resolved.uuid = context.uuidByKey.get(key);
     resolved.id ||= linkedEntryId(context.bundle, context.documentKey, path);
     resolved.name ||= target.name;

@@ -733,3 +733,99 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Apply GUM Effect Item — native RegionBehaviorConfig controls */
+.application.gum-region-effect-config {
+  --gr-gold:#ebc481;
+  --gr-text:#f2f1ed;
+  --gr-muted:#b9c2cd;
+  --gr-field:#30353e;
+  --gr-line:#ffffff14;
+}
+.application.gum-region-effect-config .window-content {
+  padding:0; gap:0; background:#191c21; color:var(--gr-text); container-type:inline-size;
+  font:13px/1.45 Roboto,"Segoe UI",sans-serif; color-scheme:dark;
+}
+.gum-region-effect-config .gum-region-form {
+  display:flex; flex-direction:column; padding:0; margin:0; gap:0; max-height:calc(100vh - 150px); overflow-y:auto; overflow-x:hidden;
+}
+.gum-region-effect-config .gum-region-form > * {
+  padding:14px 20px; flex:none; min-width:0; border-bottom:1px solid var(--gr-line);
+}
+.gum-region-effect-config .gr-heading {
+  display:flex; align-items:center; gap:16px; background:linear-gradient(110deg,#23272f,#312e2a);
+}
+.gum-region-effect-config .gr-heading > i { font-size:26px; color:var(--gr-gold); }
+.gum-region-effect-config .gr-heading strong { font-size:17px; font-weight:600; }
+.gum-region-effect-config .gum-region-form p { margin:5px 0 0; font-size:12px; color:var(--gr-muted); }
+.gum-region-effect-config .gr-identity,.gum-region-effect-config .gr-link {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:15px;
+}
+.gum-region-effect-config .gr-identity label:first-child { display:grid; min-width:0; }
+.gum-region-effect-config .gr-caption,.gum-region-effect-config .gr-identity span {
+  color:var(--gr-gold); font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.8px; margin-bottom:6px;
+}
+.gum-region-effect-config .gr-disabled { height:32px; display:flex; align-items:center; gap:6px; }
+.gum-region-effect-config .gum-region-form :is(input[type=text],input:not([type]),button,select) {
+  background:var(--gr-field); border:1px solid transparent; border-radius:5px; color:var(--gr-text);
+  height:32px; margin:0; font:inherit;
+}
+.gum-region-effect-config .gum-region-form :is(button,input):focus-visible {
+  outline:1px solid var(--gr-gold); outline-offset:1px;
+}
+.gum-region-effect-config .gr-link { gap:8px; align-items:center; }
+.gum-region-effect-config .gr-slot {
+  display:flex; align-items:center; padding:3px; min-width:0; height:40px;
+  background:#171b20; border-radius:5px; border:1px solid var(--gr-line);
+}
+.gum-region-effect-config .gr-drag .gr-slot { border-color:var(--gr-gold); background:#342f28; }
+.gum-region-effect-config .gr-link .gr-slot button { background:transparent; width:30px; flex:none; padding:0; color:var(--gr-muted); }
+.gum-region-effect-config .gr-link .gr-slot button:hover { color:var(--gr-gold); background:#ffffff0a; }
+.gum-region-effect-config .gr-link .gr-slot .gr-preview {
+  display:flex; justify-content:start; align-items:center; gap:9px; min-width:0; flex:1; color:var(--gr-text); font-weight:600;
+}
+.gum-region-effect-config .gr-image { width:30px; height:30px; flex:none; object-fit:cover; border:none; border-radius:4px; }
+.gum-region-effect-config .gr-title { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.gum-region-effect-config .gr-empty { padding-inline:9px; color:var(--gr-muted); }
+.gum-region-effect-config .gr-empty i { margin-right:6px; }
+.gum-region-effect-config [data-bound=false] .gr-slot button:is(.gr-preview,.gr-clear,.gr-open),
+.gum-region-effect-config [data-bound=true] .gr-slot .gr-empty { display:none; }
+.gum-region-effect-config .gr-binding summary { color:var(--gr-muted); font-size:11px; cursor:pointer; margin:6px 0 0; }
+.gum-region-effect-config .gr-binding details[open] summary { margin-bottom:5px; }
+.gum-region-effect-config .gr-policy .gr-caption { display:block; }
+.gum-region-effect-config .gr-policy select { width:100%; color-scheme:dark; }
+.gum-region-effect-config .gr-policy option { background:#272b32; color:#eee; }
+.gum-region-effect-config .gr-duration { display:flex; align-items:center; gap:8px; margin-top:12px; }
+.gum-region-effect-config .gr-link button[data-action="browseEffect"] { height:40px; }
+.gum-region-effect-config .gr-link button[data-action] { padding-inline:12px; color:var(--gr-gold); }
+.gum-region-effect-config .gr-binding { background:#202329; }
+.gum-region-effect-config .gr-events multi-checkbox {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px;
+}
+.gum-region-effect-config .gr-events label.checkbox {
+  display:flex; gap:8px; align-items:center; padding:7px 10px; border-radius:5px;
+  background:#272b32; color:#d7dee7; font:500 12px/1.35 Roboto,sans-serif; cursor:pointer;
+}
+.gum-region-effect-config .gr-events label.checkbox:has(:checked) { background:#443a2b; color:#ffda9c; }
+.gum-region-effect-config .gum-region-form input[type=checkbox] { margin:0; flex:none; }
+.gum-region-effect-config .gr-events label.checkbox:hover,.gum-region-effect-config .gr-link button:hover { filter:brightness(1.16); }
+.gum-region-effect-config .gum-region-form :is(.gr-no-events,.gr-overlap,.gr-warning) { color:var(--gr-gold); margin-top:9px; }
+.gum-region-effect-config .gr-overlap,
+.gum-region-effect-config .gr-events:has(input:checked) .gr-no-events { display:none; }
+.gum-region-effect-config .gr-events:has([value=tokenEnter]:checked):has([value=tokenMoveIn]:checked) .gr-overlap,
+.gum-region-effect-config .gr-events:has([value=tokenExit]:checked):has([value=tokenMoveOut]:checked) .gr-overlap { display:block; }
+.gum-region-effect-config .gr-settings {
+  display:grid; grid-template-columns:1fr 1.5fr; gap:10px; margin:0; overflow-wrap:anywhere;
+}
+.gum-region-effect-config .gr-settings dt { color:var(--gr-muted); }
+.gum-region-effect-config .gr-settings dd { margin:0; text-align:right; }
+.gum-region-effect-config .gr-settings dd:first-of-type { color:var(--gr-gold); font-weight:600; }
+.application.gum-region-effect-config .window-content footer { padding:12px 20px; background:#22262c; }
+.application.gum-region-effect-config footer button[type=submit] {
+  background:var(--gr-gold); border:0; border-radius:5px; color:#211c14; font-weight:600; min-height:34px;
+}
+@container (max-width:430px) {
+  .gum-region-effect-config .gr-events multi-checkbox,.gum-region-effect-config .gr-link { grid-template-columns:1fr; }
+  .gum-region-effect-config .gr-identity { gap:8px; }
+  .gum-region-effect-config .gum-region-form > * { padding:10px 12px; }
+}

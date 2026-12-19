@@ -4,6 +4,14 @@ Todas as mudanças relevantes deste projeto serão documentadas neste arquivo.
 
 O formato segue uma adaptação de [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e usa [SemVer](https://semver.org/lang/pt-BR/).
 
+## [Unreleased]
+
+### Added
+
+- [Motor temporal](docs/motor-temporal.pt-BR.md) com prévia na Tela do Mestre, avanço mundial ou por personagem, ajuste do relógio e integração com rodadas de combate.
+- Condições periódicas na ficha ou concedidas por equipamentos, com recuperação de PV e PF, efeitos vinculados, contexto narrativo e limites de ocorrências.
+- Revisão seletiva, contadores de pendências e retomada de operações interrompidas. Os exemplos de teste estão no guia.
+
 ## [1.7.0-beta] - 2026-12-18
 
 ### Added

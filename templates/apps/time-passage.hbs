@@ -1,0 +1,159 @@
+<div class="tempo">
+<div class="top">
+<svg class="scene" viewBox="0 0 680 108" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<defs>
+<linearGradient id="{{prefix}}ghsky" x2="0" y2="1"><stop id="{{prefix}}ghhigh" stop-color="#364054"/><stop id="{{prefix}}ghlow" offset=".78" stop-color="#efab6c"/></linearGradient>
+<linearGradient id="{{prefix}}ghv"><stop stop-color="#21242b" offset=".48"/><stop stop-color="#1d2129" stop-opacity=".88" offset=".6"/><stop stop-color="#1e2128" stop-opacity=".6" offset=".74"/><stop stop-color="#20242b" stop-opacity=".03" offset=".91"/></linearGradient>
+<radialGradient id="{{prefix}}ghsun"><stop stop-color="#ffe8a8" stop-opacity=".8"/><stop offset="1" stop-color="#ffc876" stop-opacity="0"/></radialGradient>
+<path id="{{prefix}}ghfir" d="M0 0L-3 11 -1 10 -6 20 -3 19 -9 30 -5 29 -11 39 -2 37 -2 45 2 45 2 37 11 40 5 29 9 30 3 19 6 20 1 10 3 11Z"/>
+</defs>
+<path fill="url(#{{prefix}}ghsky)" d="M0 0H680V108H0z"/>
+<g id="{{prefix}}ghorb"><circle cx="605" cy="43" r="58" fill="url(#{{prefix}}ghsun)"/><circle cx="605" cy="43" r="13" fill="#ffdf9b"/></g>
+<path fill="#fff4d7" opacity=".24" d="M532 38l44-2 16 2-18 1zM591 52l39-2 31 2-53 1zM492 25l24-2 41 2z"/>
+<path fill="#6f6261" d="M320 97L438 56 478 68 529 30 547 47 553 45 587 68 605 63 618 54 651 31 680 49V108H320Z"/>
+<path fill="#ddaf83" opacity=".63" d="M529 30l18 17 7-2 22 17-25-12-6 3-10-13-2 8-9-7-18 14zM650 32l-8 12-22 12z"/>
+<path fill="#41434c" d="M400 72L457 52 500 71 528 58 565 78 591 82 638 66 668 49 680 50V108H400Z"/>
+<path fill="#262e37" d="M392 73L461 49 518 76 572 87 585 94 616 84 655 77 680 68V108H392Z"/>
+<g fill="#171e26" id="{{prefix}}ghforest">{{#each trees}}<use href="#{{../prefix}}ghfir" transform="{{transform}}"/>{{/each}}</g><path fill="url(#{{prefix}}ghv)" d="M0 0H680V108H0Z"/>
+</svg>
+<div class="row intro"><svg viewBox="0 0 40 52" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.7" aria-hidden="true"><path d="M5 6H35M5 46H35M9 8C9 20 12 21 20 26S31 34 31 44M31 8C31 20 28 21 20 26S9 34 9 44M14 2h12M14 50h12"/><path fill="currentColor" stroke="none" d="M12 15h16q-1 6-8 9-6-3-8-9M12 42l8-7 8 7z"/><path d="M20 27v6M1 26h5M34 26h5"/></svg>
+<div><div class="cap">{{localize "GUM.Passage.GM"}}</div><h2>{{#if pendingReview}}{{localize "GUM.Time.Heading"}}{{else}}{{localize "GUM.Passage.Title"}}{{/if}}</h2></div></div>
+<div class="clock"><div class="digits">{{total}}</div><div class="moment">{{#if pendingReview}}{{localize "GUM.Time.Occurrences"}}{{/if}}</div></div>
+</div>
+{{#if pendingReview}}
+<div class="row spread info">
+  <span class="cap">{{localize "GUM.Time.ByActor"}}</span>
+  <span>{{summary}}</span>
+  {{#unless protectedOnly}}<select data-review-scope="all" aria-label="{{localize "GUM.Time.All"}}">
+    <option value="">{{localize "GUM.Time.All"}}</option>
+    <option value="apply">{{localize "GUM.Time.Execute"}}</option>
+    <option value="manual">{{localize "GUM.Time.Manual"}}</option>
+    <option value="keep">{{localize "GUM.Time.Keep"}}</option>
+  </select>{{/unless}}
+</div>
+<div class="pending-list">
+  {{#each groups}}
+  <article>
+    <div class="row pending-actor">
+      {{#if img}}<img src="{{img}}" alt="">{{else}}<i class="fas fa-user"></i>{{/if}}
+      <strong>{{name}}</strong>
+      {{#if eligible}}
+      <select data-review-scope="actor" aria-label="{{name}}">
+        <option value="">{{localize "GUM.Time.Actor"}}</option>
+        <option value="apply">{{localize "GUM.Time.Execute"}}</option>
+        <option value="manual">{{localize "GUM.Time.Manual"}}</option>
+        <option value="keep">{{localize "GUM.Time.Keep"}}</option>
+      </select>
+      {{/if}}
+    </div>
+    {{#each lines}}
+    <div class="pending-line" data-review-row="{{index}}">
+      <div>
+        <span>{{name}}</span>{{#if source}}<small><i class="fas fa-link"></i> {{source}}</small>{{/if}}
+      </div>
+      <span class="pending-mode {{mode}}"><i class="fas {{icon}}"></i> <span data-review-status>{{status}}</span></span>
+      <strong>× {{quantity}}</strong>
+      <select data-review-choice="{{index}}" {{#if eligible}}data-eligible{{/if}} aria-label="{{name}} · {{status}}">
+        {{#if eligible}}<option value="apply">{{localize "GUM.Time.Execute"}}</option>{{/if}}
+        <option value="keep">{{localize "GUM.Time.Keep"}}</option>
+        {{#if recoverLabel}}<option value="recover">{{recoverLabel}}</option>{{/if}}
+        <option value="manual">{{#if interrupted}}{{localize "GUM.Time.ManualAll"}}{{else}}{{localize "GUM.Time.Manual"}}{{/if}}</option>
+        {{#unless protected}}{{#if interrupted}}<option value="ack">{{localize "GUM.Time.Acknowledge"}}</option>{{/if}}{{/unless}}
+        {{#if protected}}<option value="discard">{{localize "GUM.Time.Discard"}}</option>{{/if}}
+      </select>
+    </div>
+    {{/each}}
+  </article>
+  {{/each}}
+</div>
+<div class="pending-notice">
+  {{#if protectedRows}}<p class="pending-exceptions">{{localize "GUM.Time.Exceptions"}}</p>{{/if}}
+  <div class="row spread" aria-live="polite"><strong data-review-ready>{{batch}}</strong><span data-review-manual></span><span data-review-discard></span><span data-review-left>{{remainingLabel}}</span></div>
+  <p>{{notice}}</p>
+</div>
+{{else}}
+<div class="config">
+  <div>
+    <div class="row spread time-tools">
+      <div class="row time-modes">
+        <button type="button" data-mode="duration">{{localize "GUM.Passage.ByDuration"}}</button>
+        <button type="button" data-mode="target">{{localize "GUM.Passage.ByTime"}}</button>
+      </div>
+      <select name="operation" aria-label="{{localize "GUM.Passage.Operation"}}">
+        <option value="normal">{{localize "GUM.Passage.Normal"}}</option>
+        <option value="adjust">{{localize "GUM.Passage.Adjust"}}</option>
+        <option value="rewind">{{localize "GUM.Passage.Rewind"}}</option>
+      </select>
+      <span class="warn" data-reverse hidden>↶ {{localize "GUM.Passage.Rewind"}}</span>
+    </div>
+    <div class="row spread time-label"><span class="cap" data-time-title>{{localize "GUM.Passage.Duration"}}</span><span data-duration-label class="sub"></span></div>
+    <div class="destination" hidden>
+      <div class="row time-fields">
+        <input name="targetHour" type="number" min="0" step="1" aria-label="{{localize 'GUM.Period.Hours'}}"> :
+        <input name="targetMinute" type="number" min="0" step="1" aria-label="{{localize 'GUM.Period.Minutes'}}"> :
+        <input name="targetSecond" type="number" min="0" step="1" aria-label="{{localize 'GUM.Period.Seconds'}}">
+      </div>
+      <select name="targetDay" aria-label="{{localize "GUM.Passage.TargetDay"}}">
+        <option value="-1">{{localize "GUM.Passage.Yesterday"}}</option>
+        <option value="0" selected>{{localize "GUM.Passage.Today"}}</option>
+        <option value="1">{{localize "GUM.Passage.Tomorrow"}}</option>
+        <option value="offset">{{localize "GUM.Passage.Offset"}}</option>
+      </select>
+      <label hidden data-offset>{{localize "GUM.Passage.OffsetHelp"}} <input name="offset" type="number" step="1" value="2"></label>
+    </div>
+    <div class="times">
+      <button type="button" data-duration="60">1 min</button><button type="button" data-duration="600">10 min</button>
+      <button type="button" data-duration="3600">1 h</button><button type="button" data-duration="28800">8 h</button>
+      <button type="button" data-duration="86400">{{localize "GUM.Passage.Day"}}</button><button type="button" data-custom>{{localize "GUM.Passage.Customize"}}</button>
+    </div>
+    <div class="custom" hidden>
+      {{#each fields}}<label>{{label}}<input name="{{key}}" type="number" min="0" step="1" value="{{value}}"></label>{{/each}}
+    </div>
+  </div>
+  <div class="pair">
+    <label><span class="cap">{{localize "GUM.Narrative.Activity"}}</span><div class="choice">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 20L15 3M9 3l13 17H2M7 20l5-7 5 7"/></svg>
+      <select name="activity">{{#each activities}}<option value="{{key}}">{{label}}</option>{{/each}}</select>
+    </div></label>
+    <label><span class="cap">{{localize "GUM.Passage.Target"}}</span><div class="choice">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.5" ry="9.5"/><path d="M2 12h20"/></svg>
+      <select name="scope">
+        <option value="world">{{localize "GUM.Passage.World"}}</option>
+        <option value="players">{{localize "GUM.Passage.Players"}}</option>
+        <option value="controlled">{{localize "GUM.Passage.Controlled"}}</option>
+        <option value="scene">{{localize "GUM.Passage.Scene"}}</option>
+        <option value="local">{{localize "GUM.Passage.Manual"}}</option>
+      </select>
+    </div></label>
+  </div>
+  <div class="passage-selection" hidden>
+    <div class="row spread roster-tools">
+      <span class="sub" data-selection-count></span>
+      <button type="button" class="flat" data-all></button>
+      <button type="button" class="flat" data-none>{{localize "GUM.Passage.ClearSelection"}}</button>
+    </div>
+    <input type="search" name="searchActor" autocomplete="off" placeholder="{{localize "GUM.Passage.SearchActor"}}" aria-label="{{localize "GUM.Passage.SearchActor"}}">
+    <div class="circ" data-roster></div>
+    <button type="button" class="flat" data-more hidden>{{localize "GUM.Passage.ShowMore"}}</button>
+  </div>
+  <div data-narrative>
+    <div class="row spread"><span class="cap">{{localize "GUM.Passage.Circumstances"}}</span><button type="button" class="flat" data-clear hidden>{{localize "GUM.Passage.Clear"}}</button></div>
+    <div class="circ" data-tags>{{#each circumstances}}<button type="button" class="chip" data-tag="{{this}}">{{this}}</button>{{/each}}<button type="button" class="flat" data-other aria-expanded="false">＋ {{localize "GUM.Passage.Other"}}</button></div>
+    <div class="expanded" hidden><input name="tags" type="text" autocomplete="off" aria-label="{{localize 'GUM.Narrative.Tags'}}" placeholder="{{localize 'GUM.Narrative.Example'}}"><button type="button" data-add>{{localize "GUM.Passage.Add"}}</button></div>
+  </div>
+</div>
+<div class="review" hidden><div class="cap">{{localize "GUM.Passage.Review"}}</div><p data-recap></p></div>
+<div class="row spread info"><span class="cap">{{localize "GUM.Passage.ByActor"}}</span><span data-summary></span></div>
+<div class="people" aria-live="polite"></div>
+<div class="bottom">
+  <label class="check" hidden><input type="checkbox" name="confirm"><span></span></label>
+  <div class="row spread">
+    <div class="summary"><b></b><span class="sub"></span></div>
+    <div class="actions">
+      <button type="button" class="flat" data-review hidden></button><button type="button" class="flat" data-back hidden>{{localize "GUM.Passage.Back"}}</button>
+      <button type="button" class="go" data-apply></button>
+    </div>
+  </div>
+</div>
+{{/if}}
+</div>

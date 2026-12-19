@@ -1,4 +1,4 @@
-# Talent trees
+# Upgrade trees
 
 [Português (Brasil)](talent-trees.pt-BR.md)
 
@@ -6,10 +6,10 @@ Create a tree once and link it to multiple characters or items. Each keeps its o
 
 ## Build a tree
 
-1. Create a **Talent Tree** item. Choose its scope before adding talents.
-2. Choose a budget. **Points** charges the displayed price. **Choices** spends one choice per character talent. On item trees, the GM can set a different choice cost for each upgrade. **Mixed** lets the GM choose which balance each item upgrade uses.
+1. Create an **Upgrade Tree** item. Choose its scope before adding upgrades.
+2. Choose a budget. **Points** charges the displayed price. **Choices** spends one choice per character upgrade. On item trees, the GM can set a different choice cost for each upgrade. **Mixed** lets the GM choose which balance each item upgrade uses.
 3. Add tiers and set their investment thresholds. Mixed trees count the number of upgrades acquired.
-4. Drag items onto tiers or use the sidebar search. Select compendiums in the talent tree section of the content source settings. GUM filters the results by tree scope and compatible item types.
+4. Drag items onto tiers or use the sidebar search. Select compendiums in the upgrade tree section of the content source settings. GUM filters the results by tree scope and compatible item types.
 5. Set levels and relationships, simulate the progression and save. To let players add a tree, enable player enrollment and grant them read access to its source.
 
 | Scope | Example |
@@ -23,11 +23,11 @@ The tree budget and the final trait cost are independent. A limitation can consu
 
 ## Relationships and purchases
 
-- **Prerequisites** require specific talents. Placement in an earlier tier alone creates no dependency.
+- **Prerequisites** require specific upgrades. Placement in an earlier tier alone creates no dependency.
 - **Exclusive groups** allow one selection per group.
 - **Replacement** lets an equipment modifier take the place of an earlier rank. Set rank II to replace rank I to avoid stacking their bonuses. Other prerequisites still apply.
 
-Add the tree to the character or item. The GM can also link trees to directory items before giving them to a character. Grant points or choices on the sheet. Select talents and review the purchase before confirming. Right-click a talent to read its description.
+Add the tree to the character or item. The GM can also link trees to directory items before giving them to a character. Grant points or choices on the sheet. Select upgrades and review the purchase before confirming. Right-click an upgrade to read its description.
 
 ## Management and recovery
 

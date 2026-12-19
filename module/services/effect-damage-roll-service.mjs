@@ -30,20 +30,20 @@ const normalizeOptionalDamageDice = formula => {
   return normalizeGurpsDamageExpression(raw)?.formula || raw;
 };
 
-const resolveFormula = (formula, actor) => {
+const resolveFormula = (formula, actor, eventData) => {
   let resolved = String(formula ?? "").trim();
   if (!resolved) return "";
-  resolved = String(resolveConditionalValue(resolved, { actor }) ?? "").trim();
+  resolved = String(resolveConditionalValue(resolved, { actor, eventData }) ?? "").trim();
   resolved = resolveAttackDamageDisplay(resolved, actor?.system?.attributes || {});
   return normalizeOptionalDamageDice(resolved);
 };
 
-const componentFromAction = (action, definition, actor) => {
+const componentFromAction = (action, definition, actor, eventData) => {
   const prefix = definition.prefix;
   const natureRaw = String(action?.[`${prefix}_nature`] ?? "").trim();
   return {
     ...definition,
-    formula: resolveFormula(action?.[`${prefix}_formula`], actor),
+    formula: resolveFormula(action?.[`${prefix}_formula`], actor, eventData),
     type: String(action?.[`${prefix}_type`] ?? "").trim(),
     nature: natureRaw ? resolveDamageNature(natureRaw) : null,
     armorDivisor: positiveDivisor(action?.[`${prefix}_armor_divisor`])
@@ -141,7 +141,7 @@ export async function rollEffectDamageAction({ action = {}, effectItem, target, 
   const actor = target?.actor ?? null;
   const normalized = normalizeEffectDamageAction(action);
   const sourceName = String(action.label || effectItem?.name || "Rolagem de Dano").trim();
-  let components = COMPONENTS.map(definition => componentFromAction(normalized, definition, actor))
+  let components = COMPONENTS.map(definition => componentFromAction(normalized, definition, actor, context.eventData))
     .filter(component => component.key === "main" || component.formula);
   if (!components[0]?.formula) throw new Error("A ação Rolar Dano precisa de uma fórmula de dano principal.");
 
@@ -155,7 +155,9 @@ export async function rollEffectDamageAction({ action = {}, effectItem, target, 
 
   const rolled = [];
   for (const component of components) {
-    const roll = new Roll(component.formula, actor?.getRollData?.() || {});
+    const data = actor?.getRollData?.() || {};
+    const roll = new Roll(component.formula, context.eventData?.reason === "periodicInterval"
+      ? {...data,eventData:context.eventData} : data);
     await roll.evaluate();
     rolled.push({ ...component, roll });
   }
@@ -238,6 +240,7 @@ export async function rollEffectDamageAction({ action = {}, effectItem, target, 
       data: action
     },
     targets: target ? [target] : [],
+    metadata:context.eventData?.reason === "periodicInterval" ? {eventData:context.eventData} : null,
     result: { damage: damagePackage, rolls: rolled.map(component => component.roll), message }
   });
   return { damagePackage, rolls: rolled.map(component => component.roll) };

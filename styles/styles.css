@@ -11618,6 +11618,40 @@ background-color: var(--gum-accent-gold);
   filter: brightness(1.1);
 }
 
+.dialog.gum.gum-compendium-import-dialog {
+  /* The preview changes height after the destination pack has loaded. */
+  height: auto !important;
+  min-height: 0;
+  max-height: 90vh;
+  max-width: calc(100vw - 24px);
+  & .window-content { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; overflow: hidden; background: #191c21; color: #f1f1f3; font: 12px/1.45 Roboto,sans-serif; }
+  & .dialog-content { flex: 0 1 auto; min-width: 0; min-height: 0; overflow: hidden auto; max-height: 68vh; scrollbar-width: thin; padding: 0; font: inherit; }
+  & .gum-compendium-import-form { width: 100%; min-width: 0; height: auto; padding: 0 18px 14px; box-sizing: border-box; }
+  & .gum-compendium-import-form > * { min-width: 0; flex: none; }
+  & .gum-import-file-summary span { flex: 1; }
+  & .gum-import-tree-count { color: #e4bc80; font-size: 12px; white-space: pre-wrap; }
+  & .gum-import-sync-preview:empty { display: none; }
+  & .gum-import-sync-preview dl { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px 0; }
+  & .gum-import-sync-preview dl > div { padding: 0 12px; min-width: 0; }
+  & .gum-import-sync-preview dt { overflow-wrap: anywhere; }
+  & .dialog-buttons { flex: 0 0 auto; height: auto; min-height: 0; padding: 12px 18px; gap: 10px; }
+  & .dialog-buttons button { margin: 0; }
+  & .gum-compendium-import-form { font: inherit; gap: 12px; }
+  & .gum-import-file-summary { margin: 0 -18px; padding: 16px 18px; background: linear-gradient(110deg,#302b25,#202329 65%); }
+  & .gum-import-file-summary strong { font-size: 16px; }
+  & :is(.gum-import-file-summary,.gum-import-destination-summary,.gum-import-sync-preview) { border: none; border-radius: 0; }
+  & .gum-import-sync-preview { background: #14171b; padding: 12px; }
+  & .gum-import-sync-preview dl > div { background: transparent; border-radius: 0; }
+  & .gum-import-sync-preview dl > div + div { border-left: 1px solid #ffffff12; }
+  & .gum-import-sync-preview dd { color: #93d6c5; font: 700 18px Roboto,sans-serif; }
+  & :is(.gum-import-sync-preview,.gum-import-links) > strong { font: 700 10px/1.4 Roboto,sans-serif; text-transform: uppercase; letter-spacing: 1px; color: #e4bc80; }
+  & :is(.gum-import-links p,.gum-import-links small,.gum-import-file-summary small,.hint) { color: #c4c7ce; font-size: 12px; opacity: 1; }
+  & .gum-import-links label { display: grid; gap: 3px; padding: 8px 0; border-top: 1px solid #ffffff12; overflow-wrap: anywhere; }
+  & .gum-import-links .gum-import-sync-warning { color: #f0b28a; }
+  & .dialog-buttons button { font: 600 12px Roboto,sans-serif; text-transform: none; border: none; }
+  & .dialog-buttons button[data-button="import"] { background: #e4bc80; }
+}
+
 /* World token status configuration */
 .world-status-config .window-content {
   padding: 0;
@@ -12966,4 +13000,29 @@ background-color: var(--gum-accent-gold);
   .passive-condition-row { grid-template-columns: 28px 42px 1fr 105px; }
   .passive-condition-effects { grid-column: 3 / -1; }
   .passive-condition-actions { grid-column: 3 / -1; }
+}
+
+/* Compact time information on passive condition cards. */
+.gum.sheet.actor .conditions-tab .effect-pill-enhanced .gum-period-indicator {
+    display:inline-flex;
+    align-items:center;
+    gap:4px;
+    width:fit-content;
+    max-width:100%;
+    margin-left:3px;
+    font:600 11px/1.3 var(--gum-font-condensed,Roboto,sans-serif);
+    font-variant-numeric:tabular-nums;
+    color:#89d8be;
+    cursor:help;
+    border-radius:3px;
+}
+.gum.sheet.actor .gum-period-indicator i { font-size:10px; }
+.gum.sheet.actor .gum-period-indicator:focus-visible { outline:1px solid currentColor; outline-offset:2px; }
+.gum.sheet.actor .conditions-tab .effect-pill-enhanced .gum-period-indicator:is([data-state=paused],[data-state=exhausted]) { color:#b4bac4; }
+.gum.sheet.actor .conditions-tab .effect-pill-enhanced .gum-period-indicator[data-state=pending] { color:#edc17d; }
+.gum.sheet.actor .conditions-tab .effect-pill-enhanced .gum-period-indicator[data-state=interrupted] { color:#ffa58d; }
+.gum.sheet.actor .gum-period-indicator b {
+    background:color-mix(in srgb,currentColor 14%,transparent);
+    padding:0 4px;
+    border-radius:5px;
 }

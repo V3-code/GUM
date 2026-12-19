@@ -38,7 +38,7 @@ test("preparação de NH permanente desabilita fórmulas aleatórias", () => {
 });
 
 test("override de dano básico resolve a condição sem rolar a fórmula selecionada", () => {
-    assert.match(engine, /selectedFormula = resolveConditionalValue\(action\.value, \{ actor: targetActor \}\)/);
+    assert.match(engine, /selectedFormula = resolveConditionalValue\(action\.value, \{ actor: targetActor, eventData:\s*pulseEvent \}\)/);
     assert.match(engine, /resolveBasicDamageOverride\(selectedFormula\)/);
 });
 

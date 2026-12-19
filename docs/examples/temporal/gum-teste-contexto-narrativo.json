@@ -1,0 +1,44 @@
+{
+  "format": "gum-compendium-library",
+  "version": 1,
+  "documentType": "Item",
+  "folders": [],
+  "documents": [
+    {
+      "_id": "GumContextTest01",
+      "type": "condition",
+      "name": "Repouso na natureza · Teste de contexto",
+      "img": "icons/svg/regen.svg",
+      "flags": {
+        "gum": {
+          "periodic": {
+            "seconds": 600,
+            "unit": 60,
+            "recovery": "fp",
+            "amount": 1,
+            "rules": {
+              "activities": [
+                "rest",
+                "sleep"
+              ],
+              "required": [
+                "solo natural"
+              ],
+              "excluded": [
+                "chuva"
+              ],
+              "interruption": "pause",
+              "limit": 3
+            }
+          }
+        }
+      },
+      "system": {
+        "bindingMode": "conditional",
+        "when": "",
+        "effects": [],
+        "description": "<p>Recupere 1 PF por 10 minutos de descanso ou sono em solo natural, sem chuva. Pausa quando faltar um requisito. Máximo de três ocorrências, mesmo se os PF já estiverem completos.</p>"
+      }
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "format": "gum-compendium-library",
+  "version": 1,
+  "documentType": "Item",
+  "folders": [],
+  "documents": [
+    {
+      "_id": "GumClockSample00",
+      "name": "Teste temporal · 1 PV por segundo",
+      "type": "condition",
+      "img": "icons/svg/clockwork.svg",
+      "flags": {
+        "gum": {
+          "periodic": {
+            "seconds": 1,
+            "recovery": "hp",
+            "amount": 1
+          }
+        }
+      },
+      "system": {
+        "bindingMode": "conditional",
+        "when": "",
+        "effects": [],
+        "description": "<p>Teste do relógio mundial. Recupera 1 PV por segundo até o máximo. Adicione apenas uma das condições de teste por vez e remova ao finalizar.</p>"
+      }
+    },
+    {
+      "_id": "GumClockSample01",
+      "name": "Teste temporal · 1 PV por hora",
+      "type": "condition",
+      "img": "icons/svg/clockwork.svg",
+      "flags": {
+        "gum": {
+          "periodic": {
+            "seconds": 3600,
+            "recovery": "hp",
+            "amount": 1
+          }
+        }
+      },
+      "system": {
+        "bindingMode": "conditional",
+        "when": "",
+        "effects": [],
+        "description": "<p>Teste do relógio mundial. Recupera 1 PV por hora até o máximo. Adicione apenas uma das condições de teste por vez e remova ao finalizar.</p>"
+      }
+    }
+  ]
+}

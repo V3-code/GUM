@@ -95,7 +95,16 @@
 
             {{!-- ABA: GATILHO --}}
             <div class="tab" data-group="primary" data-tab="gatilho">
-                <section class="form-section condition-card">
+                <section class="form-section condition-card{{#if period.enabled}} periodic-panel{{/if}}">
+                    {{#if period.enabled}}
+                    <div class="period-heading">
+                        <svg viewBox="0 0 40 52" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.7" aria-hidden="true"><path d="M5 6H35M5 46H35M9 8C9 20 12 21 20 26S31 34 31 44M31 8C31 20 28 21 20 26S9 34 9 44M14 2h12M14 50h12"/><path fill="currentColor" stroke="none" d="M12 15h16q-1 6-8 9-6-3-8-9M12 42l8-7 8 7z"/><path d="M20 27v6M1 26h5M34 26h5"/></svg>
+                        <div>
+                            <div class="period-caption">{{localize "GUM.Period.Clock"}}</div>
+                            <h4>{{localize "GUM.Period.Trigger"}}</h4>
+                        </div>
+                    </div>
+                    {{else}}
                     <div class="section-header">
                         <div>
                             <p class="eyebrow">Regra de ativação</p>
@@ -103,12 +112,13 @@
                         </div>
                         <span class="section-tag">JavaScript</span>
                     </div>
-
-                    <div class="effect-row-grid effect-duration-grid is-two-col-rows" style="margin-bottom: 8px;">
-                        <div class="effect-field effect-field-row">
-                            <label class="effect-label">Modo da condição</label>
-                            <select name="system.bindingMode">
-                                <option value="conditional" {{#if (eq system.bindingMode "conditional")}}selected{{/if}}>When (expressão)</option>
+                    {{/if}}
+                    <div class="{{#if period.enabled}}period-mode{{else}}effect-row-grid effect-duration-grid is-two-col-rows{{/if}}" {{#unless period.enabled}}style="margin-bottom: 8px;"{{/unless}}>
+                        <div class="{{#unless period.enabled}}effect-field effect-field-row{{/unless}}">
+                            <label class="effect-label">{{localize "GUM.Period.Binding"}}</label>
+                            <select name="system.bindingMode" aria-label="{{localize 'GUM.Period.Binding'}}">
+                                <option value="conditional" {{#unless period.enabled}}{{#if (eq system.bindingMode "conditional")}}selected{{/if}}{{/unless}}>When (expressão)</option>
+                                <option value="periodic" {{#if period.enabled}}selected{{/if}}>{{localize "GUM.Period.Mode"}}</option>
                                 {{#if showLegacyStatusBindingMode}}
                                 <option value="status-link" {{#if (eq system.bindingMode "status-link")}}selected{{/if}}>{{localize "GUM.StatusAutomations.BindingMode"}}</option>
                                 {{/if}}
@@ -161,21 +171,105 @@
                             <span>{{localize "GUM.StatusAutomations.RemoveOnStatusOff"}}</span>
                         </label>
                     </div>
+                    {{else if period.enabled}}
+                    <div class="gum-period">
+                        <div class="gum-period-fields {{#if period.recovery}}with-amount{{/if}}">
+                            <label>{{localize "GUM.Period.Every"}}
+                                <input name="periodFrequency" type="number" min="1" step="1" value="{{period.frequency}}" required>
+                            </label>
+                            <label>{{localize "GUM.Period.Unit"}}
+                                <select name="periodUnit">
+                                    <option value="1" {{#if (eq period.unit 1)}}selected{{/if}}>{{localize "GUM.Period.Seconds"}}</option>
+                                    <option value="60" {{#if (eq period.unit 60)}}selected{{/if}}>{{localize "GUM.Period.Minutes"}}</option>
+                                    <option value="3600" {{#if (eq period.unit 3600)}}selected{{/if}}>{{localize "GUM.Period.Hours"}}</option>
+                                    <option value="86400" {{#if (eq period.unit 86400)}}selected{{/if}}>{{localize "GUM.Period.Days"}}</option>
+                                </select>
+                            </label>
+                            <label>{{localize "GUM.Period.Action"}}
+                                <select name="periodRecovery">
+                                    <option value="" {{#unless period.recovery}}selected{{/unless}}>{{localize "GUM.Period.Links"}}</option>
+                                    <option value="hp" {{#if (eq period.recovery "hp")}}selected{{/if}}>{{localize "GUM.Period.HP"}}</option>
+                                    <option value="fp" {{#if (eq period.recovery "fp")}}selected{{/if}}>{{localize "GUM.Period.FP"}}</option>
+                                </select>
+                            </label>
+                            {{#if period.recovery}}
+                            <label>{{localize "GUM.Period.Amount"}}
+                                <input name="periodAmount" type="number" min="1" step="1" value="{{period.amount}}" required>
+                            </label>
+                            {{/if}}
+                        </div>
+                        {{#if period.remainder}}
+                        <div class="period-meter">
+                            <label>{{localize "GUM.Period.Progress" elapsed=period.elapsedLabel total=period.intervalLabel}}
+                                <progress value="{{period.remainder}}" max="{{period.seconds}}"></progress>
+                            </label>
+                        </div>
+                        {{/if}}
+                        {{#if period.pending}}
+                        <div class="gum-period-pending">
+                            <span><i class="fas fa-clock-rotate-left"></i> {{localize "GUM.Period.Due" count=period.pending}}</span>
+                            {{#if showReview}}<button type="button" class="period-review">{{localize "GUM.Period.Review"}}</button>{{/if}}
+                        </div>
+                        {{/if}}
+                        <details class="gum-narrative-rules" {{#if period.rulesOpen}}open{{/if}}>
+                            <summary>
+                                <i class="fas fa-sliders"></i>
+                                <span>{{localize "GUM.Narrative.Rules"}}</span>
+                                {{#if period.occurrenceLimit}}<small>{{localize "GUM.Narrative.Used" used=period.occurrences total=period.occurrenceLimit}}</small>
+                                {{else if period.hasRules}}<small>{{localize "GUM.Period.Configured"}}</small>{{/if}}
+                                <i class="fas fa-chevron-down"></i>
+                            </summary>
+                            <div class="period-context">
+                                <input type="hidden" name="periodRules" value="1">
+                                <div class="period-activity-heading">
+                                    <span class="period-caption">{{localize "GUM.Narrative.Activity"}}</span>
+                                    <small>{{localize "GUM.Narrative.Any"}}</small>
+                                </div>
+                                <div class="gum-activities">
+                                    {{#each period.activities as |a|}}
+                                    <label><input type="checkbox" name="periodActivity_{{a.key}}" {{checked a.checked}}><span>{{localize a.label}}</span></label>
+                                    {{/each}}
+                                </div>
+                                <div class="gum-rule-grid">
+                                    <label>{{localize "GUM.Narrative.Required"}}<input type="text" name="periodRequired" value="{{period.required}}" placeholder="{{localize 'GUM.Narrative.Example'}}"></label>
+                                    <label>{{localize "GUM.Narrative.Excluded"}}<input type="text" name="periodExcluded" value="{{period.excluded}}" placeholder="{{localize 'GUM.Narrative.ExcludedExample'}}"></label>
+                                    <label>{{localize "GUM.Narrative.Interrupt"}}
+                                        <select name="periodInterruption">
+                                            <option value="pause" {{#if (eq period.interruption "pause")}}selected{{/if}}>{{localize "GUM.Narrative.Pause"}}</option>
+                                            <option value="reset" {{#if (eq period.interruption "reset")}}selected{{/if}}>{{localize "GUM.Narrative.Reset"}}</option>
+                                            <option value="continue" {{#if (eq period.interruption "continue")}}selected{{/if}}>{{localize "GUM.Narrative.Continue"}}</option>
+                                        </select>
+                                    </label>
+                                    <label>{{localize "GUM.Narrative.Limit"}}<input type="number" name="periodLimit" value="{{period.occurrenceLimit}}" min="0" step="1"></label>
+                                </div>
+
+                            </div>
+                        </details>
+                        <details class="period-help">
+                            <summary><i class="fas fa-circle-info"></i> {{localize "GUM.Period.Help"}}</summary>
+                            <p>{{#if period.recovery}}{{localize "GUM.Period.Simple"}}{{else}}{{localize "GUM.Period.LinkedHint"}}{{/if}}</p>
+                            <p>{{localize "GUM.Narrative.Help"}}</p>
+                            <p>{{localize "GUM.Period.Limit" limit=period.limit}}</p>
+                        </details>
+                    </div>
                     {{else}}
                     <p class="hint">Modo <strong>When</strong> ativo: vínculo de status definido como <strong>sem vínculo</strong>.</p>
 
                     {{/if}}
 
-                    {{#if (eq system.bindingMode "conditional")}}
+                    {{#if showExpression}}
                     <div class="condition-input-area">
+                        {{#if period.enabled}}<label class="effect-label">{{localize "GUM.Period.Optional"}}</label>{{/if}}
 
                         <textarea name="system.when" rows="6" placeholder="ex: actor.system.attributes.hp.value <= 10">{{system.when}}</textarea>
+                        {{#unless period.enabled}}
                         <div class="checkbox-options" style="margin: 8px 0 2px;">
                             <label class="custom-checkbox">
                                 <input type="checkbox" name="system.triggerOnTurnStartWhileActive" {{checked system.triggerOnTurnStartWhileActive}}/>
                                 <span>Reexecutar o gatilho no início de cada turno do personagem (em combate)</span>
                             </label>
                         </div>
+                        {{/unless}}
                         <div class="button-group">
                             <a class="button saved-triggers-btn" title="Buscar Gatilho Salvo">
                                 <i class="fas fa-bookmark"></i>
@@ -187,7 +281,7 @@
                             </a>
                         </div>
                     </div>
-                    {{else}}
+                    {{else if (eq system.bindingMode "status-link")}}
                     <p class="hint">No modo <strong>Vínculo de Status</strong>, o campo <code>when</code> fica oculto para evitar conflitos.</p>
                     {{/if}}
                 </section>
@@ -197,6 +291,19 @@
             <div class="tab" data-group="primary" data-tab="effects">
 
                 <section class="modifiers-tab">
+                   {{#if period.enabled}}
+                   <div class="period-effect-summary">
+                       <i class="fas {{#if period.recovery}}fa-heart-pulse{{else}}fa-link{{/if}}"></i>
+                       <div>
+                           <div class="period-effect-head">
+                               <strong>{{#if period.recovery}}{{period.actionLabel}}{{else}}{{localize "GUM.Period.Linked"}}{{/if}}</strong>
+                               <span><i class="fas fa-clock"></i> {{localize "GUM.Period.Every"}} {{period.intervalLabel}}</span>
+                           </div>
+                           <p>{{#if period.recovery}}{{localize "GUM.Period.Simple"}} {{localize "GUM.Period.Switch"}}{{else}}{{localize "GUM.Period.LinkedHint"}}{{/if}}</p>
+                       </div>
+                   </div>
+                   {{/if}}
+                   {{#unless period.recovery}}
                    <div class="eqpmod-block">
 
                         {{!-- Header padrão + plus minimalista (MESMO DO EQP_MODIFIERS) --}}
@@ -227,6 +334,9 @@
             </div>
 
             <div class="effects-cell condition-effect-link-settings">
+              {{#if @root.period.enabled}}
+              <span class="gum-period-note"><i class="fas fa-clock"></i> {{localize "GUM.Period.Each"}}</span>
+              {{else}}
               <label class="condition-effect-link-option condition-effect-link-phase">
                 <span class="condition-effect-link-label">{{localize "GUM.ConditionSheet.ExecutionPhase"}}</span>
                 <input type="hidden" name="system.effects.{{effect.index}}.uuid" value="{{effect.uuid}}">
@@ -243,6 +353,7 @@
                 <span>{{localize "GUM.ConditionSheet.RemoveOnEnd"}}</span>
                 <i class="fas fa-circle-info condition-effect-link-help" aria-hidden="true"></i>
               </label>
+              {{/if}}
             </div>
 
             <div class="effect-controls effects-cell effects-actions condition-effect-link-controls">
@@ -275,6 +386,7 @@
   {{/if}}
 
                     </div>
+                   {{/unless}}
                 </section>
             </div>
 

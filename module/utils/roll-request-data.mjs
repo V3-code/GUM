@@ -20,7 +20,10 @@ export function normalizeRollTest(test = {}) {
   if (!type) type = normalizedLegacyKey === "fixed" ? "fixed" : REQUESTED_ATTRIBUTE_KEYS.has(normalizedLegacyKey) ? "attribute" : "skill";
   if (type === "custom-skill") type = "customSkill";
   const skillName = test.skillName ?? (type === "skill" && !test.skillUuid ? legacyKey : null);
-  const rawFixedModifier = test.fixedModifierFormula ?? test.modifierFormula ?? test.fixedModifier ?? test.modifier ?? test.roll_modifier;
+  // A resolved request carries the numeric modifier and an empty formula.
+  const rawFixedModifier = test.fixedModifierFormula === "" && test.fixedModifier != null
+    ? test.fixedModifier
+    : test.fixedModifierFormula ?? test.modifierFormula ?? test.fixedModifier ?? test.modifier ?? test.roll_modifier;
   const fixedModifierFormula = typeof rawFixedModifier === "string" && !/^[+-]?\d+(?:\.\d+)?$/.test(rawFixedModifier.trim())
     ? rawFixedModifier.trim()
     : "";

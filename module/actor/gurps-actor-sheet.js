@@ -1,4 +1,6 @@
+import { temporalIndicator } from "../utils/temporal-indicators.mjs";
 import { deleteSheetItems } from "../services/talent-deletion.mjs";
+import { inheritedConditions, loadEquipmentConditions } from "../utils/equipment-conditions.mjs";
 import { equipmentLocation } from "../utils/equipment-location.mjs";
 import { isStateEffectGroupDesired } from "../utils/state-effect-groups.mjs";
 import { calculateItemTraitCost, calculateTraitCost } from "../utils/trait-cost.mjs";
@@ -488,10 +490,18 @@ async getData(options) {
 
         // --- 2. Prepara a lista para "Condições Passivas" (Regras de Cenário) ---
         // Esta parte do seu código original já estava perfeita.
-         context.installedConditions = this.actor.items
+        await loadEquipmentConditions(this.actor);
+        context.installedConditions = this.actor.items
             .filter(item => item.type === "condition")
+            .concat(inheritedConditions(this.actor))
             .sort((a, b) => (a.name || "").localeCompare((b.name || ""), "pt-BR", { sensitivity: "base" }));
         
+        context.temporalIndicators = Object.create(null);
+        for (const condition of context.installedConditions) {
+            const indicator = temporalIndicator(condition);
+            if (indicator) context.temporalIndicators[condition.id] = indicator;
+        }
+
         // --- FIM DA NOVA LÓGICA DE CONDIÇÕES ---
         
         // ================================================================== //
@@ -2501,6 +2511,12 @@ _openPhysicalLiftingReference() {
 
 activateListeners(html) {
     super.activateListeners(html);
+    html.find(".gum-inherited-condition").on("click", async event => {
+        event.preventDefault();
+        const source = await fromUuid(event.currentTarget.dataset.uuid).catch(()=>null);
+        if (source?.type === "condition") source.sheet.render(true);
+        else ui.notifications.warn(game.i18n.localize("GUM.GrantCondition.Invalid"));
+    });
     html.on("click", ".combat-view-tab", (ev) => {
         ev.preventDefault();
         const view = ev.currentTarget.dataset.combatView;
@@ -3538,6 +3554,13 @@ html.on('change', '.manual-override-toggle', async (ev) => {
     await item.update({ 'flags.gum.manual_override': isDisabled }, { render: false });
 
     const pill = html.find(`.effect-pill-enhanced[data-item-id="${itemId}"]`);
+    // The override switch saves with render:false, so update its clock in place.
+    const indicator = temporalIndicator(item);
+    if (indicator) {
+        const clock = pill.find('.gum-period-indicator');
+        clock.attr({title:indicator.hint, "aria-label":indicator.hint, "data-state":indicator.status});
+        clock.find("i").attr("class", "fas " + indicator.icon);
+    }
     const statusTag = pill.find('.pill-tag.status');
     if (statusTag.length) {
         statusTag.toggleClass('off', isDisabled);

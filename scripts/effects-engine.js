@@ -111,7 +111,7 @@ const resolveRollBaseValue = (actor, rollAttribute) => {
     return null;
 };
 
-const evaluateNumericModifier = (rawValue, { actor = null, gameRef = game } = {}) => {
+const evaluateNumericModifier = (rawValue, { actor = null, gameRef = game, eventData = null } = {}) => {
     if (rawValue === null || rawValue === undefined) return 0;
     if (typeof rawValue === "number") return Number.isFinite(rawValue) ? rawValue : 0;
     const source = String(rawValue).trim();
@@ -119,7 +119,7 @@ const evaluateNumericModifier = (rawValue, { actor = null, gameRef = game } = {}
     if (/^[+-]?\d+(\.\d+)?$/.test(source)) return Number(source) || 0;
 
     try {
-        const evaluated = Function("actor", "game", `return (${source});`)(actor, gameRef);
+        const evaluated = Function("actor", "game", "eventData", `return (${source});`)(actor, gameRef, eventData);
         const numeric = Number(evaluated);
         return Number.isFinite(numeric) ? numeric : 0;
     } catch (error) {
@@ -535,6 +535,7 @@ export async function applySingleEffect(effectItem, targets, context = {}) {
     const conditionFlags = context.conditionId
         ? { conditionEffect: true, conditionId: context.conditionId, conditionIds: [context.conditionId] }
         : {};
+    const pulseEvent = context.eventData?.reason === "periodicInterval" ? context.eventData : null;
     const evaluateEffectValue = async (value, actor) => {
         if (typeof value !== "string") {
             return { value, roll: null, formula: null };
@@ -542,7 +543,7 @@ export async function applySingleEffect(effectItem, targets, context = {}) {
 
         let resolvedValue = value;
         try {
-            resolvedValue = resolveConditionalValue(value, { actor });
+            resolvedValue = resolveConditionalValue(value, { actor, eventData:pulseEvent });
         } catch (error) {
             console.warn(`GUM | Não foi possível avaliar a condição do efeito "${effectItem.name}":`, error);
             return { value: 0, roll: null, formula: null };
@@ -559,7 +560,11 @@ export async function applySingleEffect(effectItem, targets, context = {}) {
 
         // ✅ Suporte a notação de dados com sinal, ex: 1d6, -1d6, 2d4+1.
         try {
-            const roll = new Roll(trimmed, actor?.getRollData?.() || {});
+            if (pulseEvent && /(^|[^@\w])eventData[?.]/.test(trimmed)) {
+                return { value:evaluateNumericModifier(trimmed,{actor,eventData:pulseEvent}), roll:null, formula:null };
+            }
+            const data = actor?.getRollData?.() || {};
+            const roll = new Roll(trimmed, pulseEvent ? {...data,eventData:pulseEvent} : data);
             await roll.evaluate();
             return { value: roll.total, roll, formula: trimmed };
         } catch (rollError) {
@@ -747,7 +752,7 @@ export async function applySingleEffect(effectItem, targets, context = {}) {
                         if (isDamageFormulaOverride) {
                             let selectedFormula = action.value;
                             try {
-                                selectedFormula = resolveConditionalValue(action.value, { actor: targetActor });
+                                selectedFormula = resolveConditionalValue(action.value, { actor: targetActor, eventData:pulseEvent });
                             } catch (error) {
                                 console.warn(`GUM | Não foi possível avaliar a condição do dano básico em "${effectItem.name}":`, error);
                                 selectedFormula = "0";
@@ -1195,7 +1200,10 @@ export async function applySingleEffect(effectItem, targets, context = {}) {
                 if (context.skipInstantEffects) continue;
                 if (!action.value) continue;
                 const macro = game.macros.getName(action.value);
-                if (macro) macro.execute({ actor: context.actor, origin: context.origin, targets });
+                if (macro && pulseEvent) {
+                    await macro.execute({ actor:context.actor, origin:context.origin, targets,
+                        eventData:structuredClone(pulseEvent) });
+                } else if (macro) macro.execute({ actor: context.actor, origin: context.origin, targets });
                 else ui.notifications.warn(`[GUM] Macro "${action.value}" não encontrada.`);
                 continue;
             }
@@ -1210,6 +1218,11 @@ export async function applySingleEffect(effectItem, targets, context = {}) {
                     const chatData = { speaker: ChatMessage.getSpeaker({ actor: targetActor }), content };
                     if (action.has_roll) {
                         const normalized = normalizeChatRoll(action);
+                        if (pulseEvent && normalized.test.fixedModifierFormula?.includes("eventData")) {
+                            normalized.test.fixedModifier = evaluateNumericModifier(normalized.test.fixedModifierFormula,
+                                {actor:targetActor,eventData:pulseEvent});
+                            normalized.test.fixedModifierFormula = "";
+                        }
                         const recipients = recipientUserIdsForActor(targetActor, Array.from(game.users || []));
                         const privacy = getEffectTestChatPrivacy({ visibility: normalized.visibility, actor: targetActor, users: Array.from(game.users || []) });
                         if (privacy.whisper.length) chatData.whisper = privacy.whisper;

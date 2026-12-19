@@ -1,4 +1,6 @@
+import { TEMPORAL_JOURNAL } from "./services/temporal-journal.mjs";
 // GUM/module/settings.js
+import { COMBAT_CLOCK_SETTING } from "./utils/combat-time.mjs";
 
 /**
  * A FUNÇÃO DE SINCRONIZAÇÃO (V2 - Corrigida)
@@ -137,6 +139,18 @@ export async function retireLegacyStatusBindingSources() {
 // --- REGISTRO DAS CONFIGURAÇÕES ---
 
 export const registerSystemSettings = function() {
+    game.settings.register("gum", TEMPORAL_JOURNAL, {
+        scope:"world", config:false, type:String, default:"[]", restricted:true
+    });
+    game.settings.register("gum", COMBAT_CLOCK_SETTING, {
+        name: "GUM.Time.CombatClock",
+        hint: "GUM.Time.CombatClockHint",
+        scope: "world",
+        config: true,
+        type: Boolean,
+        default: true,
+        requiresReload: true
+    });
 
     game.settings.register("gum", EFFECT_EXCLUSION_SETTING, {
         name: "Grupos de exclusão de Itens Efeito",

@@ -2366,20 +2366,38 @@
 
         <div class="effects-grid-container">
             {{#each installedConditions as |item|}}
+                {{#if item.equipmentOrigin}}
+                <div class="effect-pill-enhanced passive-rule" title="{{item.equipmentOrigin.gearName}} · {{item.equipmentOrigin.modifier}}">
+                {{else}}
                 <div class="item effect-pill-enhanced passive-rule" data-item-id="{{item.id}}">
+                {{/if}}
                     <div class="pill-card-visual">
-                        <img src="{{item.img}}" class="pill-icon item-quick-view" alt="{{item.name}}" title="{{localize 'GUM.Conditions.ViewDetails'}}"/>
+                        <img src="{{item.img}}" class="pill-icon {{#if item.equipmentOrigin}}gum-inherited-condition{{else}}item-quick-view{{/if}}" data-uuid="{{item.uuid}}" alt="{{item.name}}" title="{{localize 'GUM.Conditions.ViewDetails'}}"/>
+                        {{#unless item.equipmentOrigin}}
                         <div class="pill-switch-wrapper"><label class="switch" title="{{localize 'GUM.Conditions.OverrideAutomation'}}"><input type="checkbox" class="manual-override-toggle" data-item-id="{{item.id}}" {{checked item.flags.gum.manual_override}}><span class="slider round"></span></label></div>
+                        {{/unless}}
                     </div>
                     <div class="pill-card-content">
                     <div class="pill-info">
+                        {{#if item.equipmentOrigin}}
+                        <a class="pill-name gum-inherited-condition" data-uuid="{{item.uuid}}">{{item.name}}</a>
+                        {{else}}
                         <span class="pill-name item-quick-view" title="{{localize 'GUM.Conditions.ViewDetails'}}">{{item.name}}</span>
+                        {{/if}}
                         <div class="pill-details">
-                            {{#if item.flags.gum.manual_override}}
+                            {{#if item.equipmentOrigin}}
+                                <span class="pill-tag status on"><i class="fas fa-shield-halved"></i> {{item.equipmentOrigin.gearName}}</span>
+                            {{else if item.flags.gum.manual_override}}
                                 <span class="pill-tag status off">{{localize 'GUM.Conditions.Disabled'}}</span>
                             {{else}}
                                 <span class="pill-tag status on">{{localize 'GUM.Conditions.Automatic'}}</span>
                             {{/if}}
+                            {{#with (lookup @root.temporalIndicators item.id)}}
+                            <span class="gum-period-indicator" data-state="{{status}}" title="{{hint}}" aria-label="{{hint}}" tabindex="0">
+                                <i class="fas {{icon}}" aria-hidden="true"></i>{{label}}
+                                {{#if pending}}<b>{{pending}}</b>{{/if}}
+                            </span>
+                            {{/with}}
                         </div>
                     </div>
                     </div>
@@ -2387,9 +2405,13 @@
                         <div class="gum-action-menu js-action-menu">
                           <a class="item-control gum-action-menu__toggle js-action-menu-toggle" title="{{localize 'GUM.Inventory.Options'}}" aria-label="{{localize 'GUM.Inventory.Options'}}" role="button" aria-haspopup="true" aria-expanded="false"><i class="fas fa-ellipsis-v"></i></a>
                           <div class="gum-action-menu__panel js-action-menu-panel" role="menu" aria-label="{{localize 'GUM.Inventory.Options'}}">
+                            {{#if item.equipmentOrigin}}
+                            <a class="gum-inherited-condition gum-action-menu__item" data-uuid="{{item.uuid}}" role="menuitem"><i class="fas fa-eye"></i><span>{{localize 'GUM.GrantCondition.Open'}}</span></a>
+                            {{else}}
                             <a class="item-control item-quick-view gum-action-menu__item" role="menuitem"><i class="fas fa-eye"></i><span>{{localize 'GUM.Conditions.ViewDetails'}}</span></a>
                             <a class="item-control item-edit gum-action-menu__item" role="menuitem"><i class="fas fa-edit"></i><span>{{localize 'GUM.Conditions.EditRule'}}</span></a>
                             <a class="item-control item-delete gum-action-menu__item is-danger" role="menuitem"><i class="fas fa-trash"></i><span>{{localize 'GUM.Conditions.RemoveRule'}}</span></a>
+                            {{/if}}
                           </div>
                         </div>
                     </div>
