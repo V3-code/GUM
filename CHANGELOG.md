@@ -4,13 +4,23 @@ Todas as mudanças relevantes deste projeto serão documentadas neste arquivo.
 
 O formato segue uma adaptação de [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e usa [SemVer](https://semver.org/lang/pt-BR/).
 
-## [Unreleased]
+## [1.7.1-beta] - 2026-12-19
 
 ### Added
 
 - [Motor temporal](docs/motor-temporal.pt-BR.md) com prévia na Tela do Mestre, avanço mundial ou por personagem, ajuste do relógio e integração com rodadas de combate.
 - Condições periódicas na ficha ou concedidas por equipamentos, com recuperação de PV e PF, efeitos vinculados, contexto narrativo e limites de ocorrências.
 - Revisão seletiva, contadores de pendências e retomada de operações interrompidas. Os exemplos de teste estão no guia.
+
+### Changed
+
+- O nome exibido passa a ser **Árvore de Melhorias**.
+- As janelas de importação e de configuração de efeitos em Regiões foram reorganizadas.
+
+### Fixed
+
+- A importação de Árvores de Melhorias preserva vínculos com itens e efeitos em outros mundos.
+- A configuração de efeitos em Regiões valida corretamente os campos de seleção. O processamento aplica políticas de permissões e evita aplicações duplicadas.
 
 ## [1.7.0-beta] - 2026-12-18
 
